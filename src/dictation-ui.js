@@ -94,7 +94,8 @@ async function playPublishedRecording(path, slow, onError, onStart) {
 async function dictate(listId, word, vocabulary, rate, onError, onStart, spoken = word) {
  stopRecording();
  const request = dictationRequest;
- const recording = spoken === word ? await readRecording(listId, word, vocabulary) : null;
+ const imported=typeof readSetAudio==='function'?await readSetAudio(listId,word,'spelling',spoken).catch(()=>null):null;
+ const recording = imported || (spoken === word ? await readRecording(listId, word, vocabulary) : null);
  if (request !== dictationRequest) return;
  if (recording) {
   try { await playRecording(recording, rate, request, onStart, () => speak(spoken, rate, onError, onStart)); return; }
@@ -107,7 +108,8 @@ async function dictate(listId, word, vocabulary, rate, onError, onStart, spoken 
 }
 
 async function playStudyRecordings(card, example) {
- const study = studyState;
+ stopRecording();
+ const study = studyState,request=dictationRequest;
  const record=study.rows?.find(row=>row.word===card.word);
  const spoken = example || (record ? Learning.spellingText(record) : card.word);
  const reverseHidden = $('study-reverse').checked && !study.revealed && !example;
@@ -119,6 +121,9 @@ async function playStudyRecordings(card, example) {
   message.textContent = 'The prepared recording is unavailable. Ask your teacher to prepare it, or read the example.';
  };
  if ($('study-audio-status')) $('study-audio-status').textContent = '';
+ const imported=!reverseHidden && typeof readSetAudio==='function'?await readSetAudio(study.list.id,card.word,example?'study':'spelling',spoken).catch(()=>null):null;
+ if(studyState!==study || dictationRequest!==request)return;
+ if(imported){await playRecording(imported,1,request,undefined,failed).catch(failed);return;}
  if (clip) await playPublishedRecording(clip,false,failed);
  else if (sharedReview?.preparedAudio) failed();
  else speak(example || (study.revealed ? spoken : $('study-reverse').checked ? card.frontAudio : spoken),undefined,failed);

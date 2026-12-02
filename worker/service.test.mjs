@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
+import { createHmac, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
@@ -7,6 +7,7 @@ import { VocabularyService } from './service.mjs';
 import { finishStreamedWav, synthesizeDictation } from './dictation.mjs';
 import { providerChoices, requestVocabulary } from './provider.mjs';
 import { ApiError } from './validation.mjs';
+import Learning from '../src/learning.js';
 
 const secret = 'admin-secret-for-local-tests-only-128';
 const origin = 'https://spellingcoach.mtomlinson.ca';
@@ -580,6 +581,97 @@ test('private sets autoschedule, isolate playback, reuse exact audio across reor
 const encryptionEnv = {TEACHER_KEY_ENCRYPTION_SECRET:'a-test-only-encryption-secret-32-bytes'};
 const privatePack = (id = 'private-regression',words = ['textile']) => ({kind:'spellingcoach-pack',v:1,id,name:'Regression',version:1,words:words.map(word=>({word,vocabulary:null}))});
 const audioFixture = () => readFileSync(new URL('../demo-audio/matter-mixed/words/solid.wav',import.meta.url));
+const sha256 = value => createHash('sha256').update(value).digest('hex');
+async function importPrivateAudio(f, pack, token, bytes=audioFixture(), options={}) {
+ const prompt=options.prompt || '0-s',expected=pack.words.flatMap((row,index)=>Learning.practiceAudioPrompts(row,index)).find(p=>p.key===prompt);
+ const text=options.text ?? expected?.text ?? pack.words[0].word,skill=expected?.skill || 'spelling';
+ const params=new URLSearchParams({version:String(options.version ?? pack.version),promptHash:options.promptHash || sha256(JSON.stringify([skill,text])),hash:options.hash || sha256(bytes)});
+ return f.service.fetch(new Request(`https://worker.test/api/teacher/sets/${pack.id}/audio/${prompt}?${params}`,{
+  method:'PUT',headers:{Origin:origin,Authorization:'Bearer '+token,'Content-Type':options.contentType || 'audio/wav',...options.headers},
+  body:options.body || bytes,...(options.body?{duplex:'half'}:{})}));
+}
+
+test('imported private audio is restored without synthesis and survives save, reorder and publish',async()=>{
+ let generated=0;const f=fixture({},undefined,async()=>{generated++;return audioFixture();});
+ const pack=privatePack('imported-audio',['textile','cloth']);
+ const saved=await f.call('POST','/teacher/sets',{pack,expectedVersion:0,deferAudio:true});
+ assert.equal(saved.status,200);assert.equal(saved.data.audioStatus.pending,false);
+ await f.service.processAudioQueue();assert.equal(generated,0);
+ for(let i=0;i<2;i++){
+  const response=await importPrivateAudio(f,pack,secret,audioFixture(),{prompt:i+'-s',text:pack.words[i].word});assert.equal(response.status,200,await response.text());
+ }
+ let detail=(await f.call('GET','/teacher/sets/'+pack.id)).data;
+ assert.equal(detail.audioStatus.ready,2);assert(detail.audioStatus.recordings.every(r=>r.imported && r.provider==='imported'));
+ assert.equal((await importPrivateAudio(f,pack,secret)).status,200);
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM teacher_audio').get().n,2);
+ assert.deepEqual((await f.call('GET',`/teacher/sets/${pack.id}/audio/0-s`)).data,new Uint8Array(audioFixture()));
+ const reordered={...pack,version:2,words:pack.words.slice().reverse()};
+ detail=(await f.call('POST','/teacher/sets',{pack:reordered,expectedVersion:1,deferAudio:true})).data;
+ assert.equal(detail.audioStatus.ready,2);assert(detail.audioStatus.recordings.every(r=>r.imported));
+ const published=await f.call('POST','/admin/publish',{pack:reordered,mode:'spelling',visibility:'public'});
+ assert.equal(published.status,200);assert.equal(published.data.audioStatus.ready,2);
+ assert.deepEqual((await f.call('GET',`/packs/${pack.id}/audio/2/0-s`)).data,new Uint8Array(audioFixture()));
+ await f.service.processAudioQueue();assert.equal(generated,0);
+});
+
+test('deferred same-pack import pauses pending work and rejects invalid defer values',async()=>{
+ let generated=0;const f=fixture({},undefined,async()=>{generated++;return audioFixture();}),pack=privatePack('defer-audio',['cloth']);
+ assert.equal((await f.call('POST','/teacher/sets',{pack,expectedVersion:0})).status,200);
+ const retry=await f.call('POST','/teacher/sets',{pack,expectedVersion:1,deferAudio:true});
+ assert.equal(retry.status,200);assert.equal(retry.data.audioStatus.pending,false);
+ await f.service.processAudioQueue();assert.equal(generated,0);
+ assert.equal((await f.call('POST','/teacher/sets',{pack,expectedVersion:1,deferAudio:'yes'})).status,400);
+});
+
+test('contextual spelling, vocabulary and study imports match exact prompts and publish together',async()=>{
+ let generated=0;const f=fixture({},undefined,async()=>{generated++;return audioFixture();});
+ const pack={...privatePack('imported-context'),v:2,words:[{...approved('textile'),spelling:{sentence:'The tailor worked with the textile.',pronunciation:'teks-tile'}}]};
+ const prompts=Learning.practiceAudioPrompts(pack.words[0],0);
+ assert.equal((await f.call('POST','/teacher/sets',{pack,expectedVersion:0,deferAudio:true})).status,200);
+ for(const prompt of prompts)assert.equal((await importPrivateAudio(f,pack,secret,audioFixture(),{prompt:prompt.key})).status,200);
+ const published=await f.call('POST','/admin/publish',{pack,mode:'mixed',visibility:'public'});
+ assert.equal(published.status,200);assert.equal(published.data.audioStatus.ready,prompts.length);
+ const changed={...pack,version:2,words:[{...pack.words[0],spelling:{...pack.words[0].spelling,pronunciation:'textile,'}}]};
+ const saved=await f.call('POST','/teacher/sets',{pack:changed,expectedVersion:1,deferAudio:true});
+ assert.equal(saved.status,200);assert.equal(saved.data.audioStatus.ready,prompts.length-1);
+ assert.equal(saved.data.audioStatus.recordings.find(r=>r.key==='0-s').status,'pending');
+ await f.service.processAudioQueue();assert.equal(generated,0);
+});
+
+test('private audio imports enforce ownership, prompt, version, WAV and hash boundaries',async()=>{
+ const f=fixture({TEACHER_KEY_ENCRYPTION_SECRET:'fixture-encryption-secret-32-bytes'}),one=await invited(f),two=await invited(f,'teacher-two');
+ const pack=privatePack('audio-boundaries',['cloth']);
+ assert.equal((await f.call('POST','/teacher/sets',{pack,expectedVersion:0,deferAudio:true},one.token)).status,200);
+ assert.equal((await importPrivateAudio(f,pack,two.token)).status,404);
+ assert.equal((await importPrivateAudio(f,pack,one.token,audioFixture(),{version:2})).status,409);
+ assert.equal((await importPrivateAudio(f,pack,one.token,audioFixture(),{promptHash:'0'.repeat(64)})).status,409);
+ assert.equal((await importPrivateAudio(f,pack,one.token,audioFixture(),{prompt:'1-s'})).status,404);
+ assert.equal((await importPrivateAudio(f,pack,one.token,audioFixture(),{hash:'0'.repeat(64)})).status,400);
+ assert.equal((await importPrivateAudio(f,pack,one.token,new Uint8Array(44))).status,400);
+ const silent=audioFixture();silent.fill(0,silent.indexOf('data')+8);
+ assert.equal((await importPrivateAudio(f,pack,one.token,silent)).status,400);
+ assert.equal((await importPrivateAudio(f,pack,one.token,audioFixture(),{contentType:'text/plain'})).status,415);
+ assert.equal((await importPrivateAudio(f,pack,one.token,audioFixture(),{headers:{'Content-Length':String(2*1024*1024+1)}})).status,413);
+ const stream=new ReadableStream({start(controller){controller.enqueue(new Uint8Array(2*1024*1024));controller.enqueue(new Uint8Array(1));controller.close();}});
+ assert.equal((await importPrivateAudio(f,pack,one.token,audioFixture(),{body:stream,headers:{'Content-Length':'1'}})).status,413);
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM teacher_audio').get().n,0);
+});
+
+test('an import cannot commit after its set or account changes during body streaming',async()=>{
+ for(const change of ['set','account']){
+  const f=fixture({TEACHER_KEY_ENCRYPTION_SECRET:'fixture-encryption-secret-32-bytes'}),one=await invited(f),pack=privatePack('audio-race',['cloth']);
+  await f.call('POST','/teacher/sets',{pack,expectedVersion:0,deferAudio:true},one.token);
+  let controller;const body=new ReadableStream({start(value){controller=value;}});
+  let entered;const reading=new Promise(resolve=>entered=resolve),original=f.service.accounts.importAudio.bind(f.service.accounts);
+  f.service.accounts.importAudio=(...args)=>{entered();return original(...args);};
+  const pending=importPrivateAudio(f,pack,one.token,audioFixture(),{body});
+  await reading;
+  if(change==='set')await f.call('POST','/teacher/sets',{pack:{...pack,version:2,words:[{word:'textile',vocabulary:null}]},expectedVersion:1,deferAudio:true},one.token);
+  else await f.call('POST','/admin/revoketeacher',{id:one.teacher.id});
+  controller.enqueue(audioFixture());controller.close();
+  assert.equal((await pending).status,409);assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM teacher_audio').get().n,0);
+ }
+});
 const deferred = () => { let resolve; const promise = new Promise(done => {resolve=done;}); return {promise,resolve}; };
 
 test('credentials are encrypted with teacher/provider binding and rotation fails closed with reconnect status',async () => {

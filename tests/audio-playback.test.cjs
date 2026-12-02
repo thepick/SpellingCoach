@@ -244,3 +244,13 @@ test('resumed spelling uses current published audio for the exact canonical word
  assert.equal(h.run("sharedAudioPath('local','demote','word-bank','An older contextual prompt.')"),null);
  h.run("sharedReview.audio.clear()");assert.equal(h.run("sharedAudioPath('local','demote','dictation','demote')"),null);
 });
+
+
+test('imported flashcard replay stops the old player and supersedes a slow local read',async()=>{
+ const h=harness(),late=deferred();h.context.Learning=require('../src/learning.js');let calls=0;
+ h.context.readSetAudio=async()=>++calls===2?late.promise:new Blob(['imported audio']);
+ h.run("sharedAudioPath=()=>null;sharedReview=null;studyState={list:{id:'local'},rows:[{word:'demote'}],revealed:false}");h.elements.set('study-reverse',{checked:false});
+ await h.run("playStudyRecordings({word:'demote'})");const pending=h.run("playStudyRecordings({word:'demote'})");
+ assert.equal(h.clips[0].paused,true);await h.run("playStudyRecordings({word:'demote'})");late.resolve(new Blob(['stale']));await pending;
+ assert.equal(h.clips.length,2);assert.equal(h.clips.filter(c=>!c.paused).length,1);
+});

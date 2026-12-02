@@ -160,6 +160,8 @@ function openTermImport() {
  const target=$('terms-target');target.replaceChildren();
  for(const [value,label]of [['new','Create a new set'],...state.lists.map(l=>[l.id,'Add to: '+l.name])]){const option=document.createElement('option');option.value=value;option.textContent=label;target.append(option);}
  termImport={owner:state,token:ai.token,scope:mediaScope(),rows:[],files:[],table:null};$('terms-name').value='Imported vocabulary';$('terms-preview').replaceChildren();$('terms-import-status').textContent='';$('terms-save').disabled=true;
+ $('terms-preview').hidden=false;
+ for(const component of ['terms','images','audio']){$('terms-include-'+component).checked=component!=='audio';$('terms-include-'+component).disabled=component==='audio';}
  panel.scrollIntoView({block:'start',behavior:'smooth'});$('terms-import-title').focus();
 }
 function importActive(draft){return termImport===draft && draft.owner===state && draft.token===ai.token;}
@@ -188,6 +190,7 @@ function importRowProblem(row,rows) {
 }
 function updateImportCounts() {
  const draft=termImport;if(!draft)return;
+ if(typeof archiveImportCounts==='function' && archiveImportCounts())return;
  const rows=draft.rows.filter(r=>r.include),invalid=rows.filter(r=>importRowProblem(r,draft.rows)),missing=rows.filter(r=>!r.image);
  const old=draft.existing || [],keys=new Set(old.map(r=>wordKey(r.word))),existing=rows.filter(r=>keys.has(wordKey(r.term))).length;
  const replacing=$('terms-merge').value==='replace';
@@ -227,7 +230,8 @@ function renderImportRows() {
  }
  updateImportCounts();
 }
-async function saveTermImport() {
+async function saveTermImport(){return typeof savePortableSetImport==='function'?savePortableSetImport():saveLegacyTermImport();}
+async function saveLegacyTermImport() {
  const draft=termImport;if(!draft)return;const rows=draft.rows.filter(r=>r.include),target=$('terms-target').value,mode=$('terms-merge').value,name=$('terms-name').value.trim();
  if(!rows.length || rows.length>200 || rows.some(r=>importRowProblem(r,draft.rows)))throw Error('Resolve the selected rows before saving.');
  if(!name || name.length>80)throw Error('Enter a set name of up to 80 characters.');
@@ -240,17 +244,18 @@ async function saveTermImport() {
   if(before && mode!=='replace'){unchanged++;continue;}
   const definition=row.definition.trim().replace(/\s+/g,' '),same=before?.vocabulary?.definition===definition;
   const vocabulary=Vocabulary.validateRecord(row.term,{senseId:before?.vocabulary?.senseId || newListId(),partOfSpeech:row.pos || before?.vocabulary?.partOfSpeech || 'unknown',definition,examples:same?before.vocabulary.examples:[],clozeQuestions:same?before.vocabulary.clozeQuestions:[],meaningDistractors:same?before.vocabulary.meaningDistractors:[],acceptedSpellings:same?before.vocabulary.acceptedSpellings:[],readingLevel:before?.vocabulary?.readingLevel || 5,status:'draft',contentType:'definition'});
-  lookup.set(key,{id:before?.id || newListId(),word:before?.word || row.term.trim(),vocabulary,promptType:'definition',...(row.image?{image:MediaModel.validate(row.image)}:{})});before?changed++:added++;
+  lookup.set(key,{id:before?.id || newListId(),word:before?.word || row.term.trim(),vocabulary,promptType:'definition',...(row.image?{image:MediaModel.validate(row.image)}:typeof selectedImportOptions==='function' && !selectedImportOptions().images && before?.image?{image:before.image}:{})});before?changed++:added++;
  }
  if(lookup.size>200)throw Error('The combined set would exceed 200 terms. Choose a new set or exclude rows.');
  const selected=[...lookup.values()];
  if(!list){list={id:newListId(),name,words:[],defs:dictionary(),updatedAt:now()};state.lists.push(list);state.settings.selected[list.id]=[];}
  const fresh=!revision,oldListId=listId;listId=list.id;
- try{await saveVocabulary(list,selected,{name:fresh?name:list.name,words:selected.map(r=>r.word),media:list.media || {display:'practice',tests:false},packVersion:(list.packVersion || 0)+1},()=>{
+ try{await saveVocabulary(list,selected,{name:fresh?name:list.name,words:selected.map(r=>r.word),media:list.media || {display:'practice',tests:false},packVersion:(list.packVersion || 0)+1,...(typeof savePortableSetImport==='function'?{archiveAudio:localAudioMetadata(list) || []}:{})},()=>{
    const before=draft.owner.learning[list.id],next=before && structuredClone(before),familiar=draft.owner.familiar[list.id],changed=new Set();
    for(const row of selected){const previous=old.find(r=>wordKey(r.word)===wordKey(row.word));if(previous?.vocabulary?.definition!==row.vocabulary?.definition){changed.add(wordKey(row.word));if(next?.[wordKey(row.word)])delete next[wordKey(row.word)].vocabulary;}}
    if(next)draft.owner.learning[list.id]=next;if(familiar)draft.owner.familiar[list.id]=familiar.filter(key=>!changed.has(key));return ()=>{if(before)draft.owner.learning[list.id]=before;if(familiar)draft.owner.familiar[list.id]=familiar;};
-  });}
+  },typeof savePortableSetImport==='function');
+ if(typeof savePortableSetImport==='function'){archiveImports.set(list.id,draft.owner);try{await autosaveTeacherSet(list);}finally{if(archiveImports.get(list.id)===draft.owner)archiveImports.delete(list.id);}}}
  catch(e){if(!list.vocabKey && fresh && state===draft.owner){state.lists=state.lists.filter(l=>l!==list);delete state.settings.selected[list.id];listId=oldListId;}else if(importActive(draft)){const option=document.createElement('option');option.value=list.id;option.textContent='Retry saved set: '+list.name;$('terms-target').append(option);$('terms-target').value=list.id;state.settings.selected[list.id]=list.words.slice();save();}throw e;}
  if(!importActive(draft))return;
  state.settings.selected[list.id]=list.words.slice();save();$('terms-import-panel').hidden=true;termImport=null;renderSetup();status('Imported '+added+' new terms; '+changed+' replaced; '+unchanged+' preserved. Review and approve vocabulary before publishing.');
@@ -273,6 +278,7 @@ async function exportSetImages() {
  downloadBlob('WordLab vocabulary with images.zip',await zipBlob(files));
 }
 async function exportBackupImages(backup) {
+ if(typeof exportBackupMedia==='function')return exportBackupMedia(backup);
  if(!backup.packs.some(p=>p.records.some(r=>r.image)))return false;
  const packs=backup.packs.map(p=>{const list=backup.state.lists.find(l=>l.id===p.listId);return {list,pack:outputPack(list,p.records)};});
  const {files,assets}=await archiveImages(packs);files['backup.json']=fflate.strToU8(JSON.stringify(backup));files['manifest.json']=fflate.strToU8(JSON.stringify({kind:'wordlab-images',v:1,assets}));
@@ -282,29 +288,36 @@ async function readMediaArchive(file,backup=false) {
  const epoch=mediaEpoch,scope=mediaScope(),unpacked=await TermImports.unpack(new Uint8Array(await file.arrayBuffer())),files=new Map(unpacked);
  const parse=name=>{const bytes=files.get(name);if(!bytes || bytes.length>4*1024*1024)throw Error('Package metadata is missing or too large.');return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));};
  if(!files.has('manifest.json'))return {files};
- const manifest=parse('manifest.json');if(manifest.kind!=='wordlab-images' || manifest.v!==1 || !manifest.assets || Object.keys(manifest.assets).length>2000)throw Error('Unsupported image package manifest.');
+ const manifest=parse('manifest.json');if(manifest.kind==='wordlab-media')return readSetMediaArchive(files,backup);
+ if(manifest.kind!=='wordlab-images' || manifest.v!==1 || !manifest.assets || Object.keys(manifest.assets).length>2000)throw Error('Unsupported image package manifest.');
  const value=files.has('backup.json')?parse('backup.json'):Vocabulary.validatePack(parse('vocabulary.json'));
  const rows=value.kind==='spellingcoach-backup'?value.packs.flatMap(p=>p.records):value.words;
  if(!Array.isArray(rows))throw Error('Invalid package vocabulary.');
+ const staged=[];
  for(const row of rows)if(row.image){const image=MediaModel.validate(row.image),bytes=files.get(TermImports.path(manifest.assets[image.id]));if(!bytes)throw Error('Package is missing an image.');
   const blob=new Blob([bytes],{type:image.type});if(blob.size!==image.size || await digestBlob(blob)!==image.hash)throw Error('Package image checksum mismatch.');
   const bitmap=await createImageBitmap(blob);try{if(bitmap.width!==image.width || bitmap.height!==image.height)throw Error('Package image dimensions mismatch.');}finally{bitmap.close();}
-  if(epoch!==mediaEpoch)throw Error('Account changed. Import cancelled.');await mediaRecord('put',image.id,{blob},scope);
+  if(epoch!==mediaEpoch)throw Error('Account changed. Import cancelled.');staged.push({kind:'images',id:image.id,blob});
  }
- if(backup)return value;return {pack:value,files};
+ const sets=value.kind==='spellingcoach-backup'?value.packs.map(p=>{const list=value.state.lists.find(l=>l.id===p.listId);return {listId:p.listId,terms:true,words:list.words};}):[{listId:value.id,terms:true,words:value.words.map(r=>r.word)}];
+ const mediaArchive={manifest:{sets,audio:[],missingAudio:[],images:rows.filter(r=>r.image).map(r=>({word:r.word,image:r.image})),assets:manifest.assets},staged};
+ if(backup){Object.defineProperty(value,'mediaArchive',{value:mediaArchive});return value;}return {pack:value,files,mediaArchive};
 }
 async function loadTermsFile(file) {
  const draft=termImport;if(!draft)return;
+ const request=draft.fileRequest=(draft.fileRequest || 0)+1,current=()=>importActive(draft) && draft.fileRequest===request;
+ delete draft.archive;$('terms-include-images').disabled=false;$('terms-include-images').checked=true;$('terms-preview').hidden=false;$('terms-include-terms').disabled=false;$('terms-include-terms').checked=true;$('terms-include-audio').disabled=true;$('terms-include-audio').checked=false;
+ if(/\.json$/i.test(file.name)){if(file.size>4*1024*1024)throw Error('Set JSON must be 4 MB or smaller.');const pack=Vocabulary.validatePack(JSON.parse(await file.text()));if(current())mountArchivePreview(draft,{pack});return;}
  if(file.size>MediaModel.limits.zip)throw Error('Choose a file of 50 MB or smaller.');
  const signature=new Uint8Array(await file.slice(0,4).arrayBuffer());
  if(/\.zip$/i.test(file.name) || signature[0]===80 && signature[1]===75 && signature[2]===3 && signature[3]===4){
-  const data=await readMediaArchive(file);if(!importActive(draft))return;
-  if(data.pack){if(data.pack.kind!=='spellingcoach-pack')throw Error('Use Tools to restore a full backup.');draft.rows=data.pack.words.map((r,i)=>({row:i+1,term:r.word,definition:r.vocabulary?.definition || '',image:r.image,pos:r.vocabulary?.partOfSpeech || 'unknown',include:true,manualImage:true}));$('terms-name').value=data.pack.name;$('terms-mapping').hidden=true;renderImportRows();return;}
+  const data=await readMediaArchive(file);if(!current())return;
+  if(data.pack){if(data.pack.kind!=='spellingcoach-pack')throw Error('Use Tools to restore a full backup.');mountArchivePreview(draft,data);return;}
   const terms=[...data.files.keys()].filter(name=>/\.(csv|tsv)$/i.test(name));if(terms.length!==1)throw Error('Include exactly one CSV or TSV terms file in the ZIP.');
   draft.files=[...data.files].filter(([name])=>/\.(jpg|jpeg|png|webp)$/i.test(name)).map(([name,bytes])=>({name,file:new File([bytes],name)}));
   draft.table=TermImports.table(new TextDecoder('utf-8',{fatal:true}).decode(data.files.get(terms[0])),/\.tsv$/i.test(terms[0])?'\t':',');
  }else{if(file.size>4*1024*1024)throw Error('CSV and TSV files must be 4 MB or smaller.');draft.table=TermImports.table(await file.text(),/\.tsv$/i.test(file.name)?'\t':',');}
- if(!importActive(draft))return;configureTermMapping(draft.table);mapTermRows();await matchImportImages();
+ if(!current())return;configureTermMapping(draft.table);mapTermRows();await matchImportImages();
 }
 async function downloadImportExample(zip) {
  const text='term,definition,image,image_alt\r\nevaporation,The change from liquid water into water vapor.,evaporation.png,Water rising from a dish\r\ncondensation,The change from water vapor into liquid water.,condensation.png,Droplets on a cold glass\r\n';
@@ -342,4 +355,5 @@ function initMediaUI() {
  $('shared-images-offline').onclick=()=>downloadOfflineImages().catch(e=>{$('shared-images-offline-status').textContent=e.message;});
  $('image-viewer-close').onclick=()=>$('image-viewer').close();$('image-viewer').addEventListener('close',()=>{$('image-viewer-image').removeAttribute('src');releaseMediaURL(imageViewerURL);imageViewerURL=null;imageViewerOrigin?.focus();});
  for(const id of ['images-display','images-tests'])$(id).onchange=()=>report(async()=>{const list=selectedList();if(!list)return;const rows=await loadVocabulary(list);await saveVocabulary(list,rows,{media:{display:$('images-display').value,tests:$('images-tests').checked},packVersion:(list.packVersion || 1)+1});await refreshSetWorkspace();});
+ if(typeof initSetTransfers==='function')initSetTransfers();
 }

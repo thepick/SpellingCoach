@@ -16,6 +16,7 @@ function listMetadata(list) {
  for (const key of keys) if (Object.prototype.hasOwnProperty.call(list, key)) result[key] = list[key];
  const settings = GenerationSettings.validate(list.generationSettings);
  if (settings) result.generationSettings = settings;
+ if(typeof localAudioMetadata==='function'){const audio=localAudioMetadata(list);if(audio)result.archiveAudio=audio;}
  return result;
 }
 

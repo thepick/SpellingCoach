@@ -267,7 +267,7 @@ function toggleVocabularyAutoplay() {
  save();renderVocabularyAutoplay();
 }
 
-function playQuestion(initial, slow) {
+async function playQuestion(initial, slow) {
  const entry = learningEntry();
  const session = entry?.session;
  const question = session && Learning.current(session);
@@ -294,6 +294,11 @@ function playQuestion(initial, slow) {
   () => dictate(owner, question.word, session.records[question.recordIndex]?.vocabulary, rate, failed, ready, message) :
   () => speak(message, rate, failed, ready);
  const clip = sharedAudioPath(owner, question.word, question.type, Learning.audio(question));
+ stopRecording();
+ const importedRequest=dictationRequest;
+ const imported=typeof readSetAudio==='function'?await readSetAudio(owner,question.word,question.type==='dictation'?'spelling':'vocabulary',Learning.audio(question)).catch(()=>null):null;
+ if(audioQuestion!==question || importedRequest!==dictationRequest)return;
+ if(imported){await playRecording(imported,slow ? .75 : 1,importedRequest,ready,failed).catch(failed);return;}
  if (clip) playPublishedRecording(clip, slow, failed, ready);
  else if (sharedReview?.preparedAudio) failed();
  else fallback();
@@ -330,7 +335,7 @@ function renderLearning(play, corrected = false) {
  $('learning-autoplay').hidden=test || question.type==='dictation';
  renderVocabularyAutoplay();
  const recordedPrompt = sharedAudioPath(entry.listId, question.word, question.type, Learning.audio(question));
- const audioAvailable = speech || question.type === 'dictation' || !!recordedPrompt;
+ const audioAvailable = speech || question.type === 'dictation' || !!recordedPrompt || typeof hasSetAudio==='function' && hasSetAudio(entry.listId,question.word,'vocabulary',Learning.audio(question));
  $('learning-audio').disabled = !audioAvailable;
  $('learning-slow').disabled = !audioAvailable;
  $('learning-audio-error').hidden = audioAvailable;
@@ -651,7 +656,7 @@ function renderStudy() {
   }
  }
  $('study-reveal').textContent = study.revealed ? 'Hide answer' : 'Reveal answer';
- $('study-listen').disabled = !card || !speech && !sharedReview;
+ $('study-listen').disabled = !card || !speech && !sharedReview && !study.list.archiveAudio?.length;
  $('study-reveal').disabled = !card;
  $('study-familiar').disabled = !card || reverse && !study.revealed;
  $('study-familiar').textContent = card && state.familiar[study.list.id]?.includes(wordKey(card.word)) ? 'Mark as unfamiliar' : 'Mark as familiar';
@@ -674,7 +679,7 @@ function outputPack(list, records) {
   id: Dictation.canonicalPackId(list.packId) || list.id, version: list.packVersion || 1, name: list.name, words: records});
 }
 
-async function saveVocabulary(list, records, metadata, commit) {
+async function saveVocabulary(list, records, metadata, commit, localOnly=false) {
  const owner = state, revision = vocabularyRevision(list);
  const store = await getStore();
  if (state !== owner || !owner.lists.includes(list)) throw Error('This workspace changed. Sign in again to continue.');
@@ -702,7 +707,7 @@ async function saveVocabulary(list, records, metadata, commit) {
  }
  if (before) getStore(beforeBackend).then(oldStore => oldStore.remove(before)).catch(() => {});
  renderSetup();
- if (ai.role === 'teacher' && ai.token && !restoringTeacherSets) await autosaveTeacherSet(list);
+ if (!localOnly && ai.role === 'teacher' && ai.token && !restoringTeacherSets) await autosaveTeacherSet(list);
  if (state !== owner) throw Error('This workspace changed. Sign in again to continue.');
  return writtenRevision;
 }
@@ -770,7 +775,7 @@ async function importPack(pack, origin) {
 async function exportFullBackup() {
  const owner = state, token = ai.token, snapshot = structuredClone(state), historyStore = getStore('indexedDB');
  const packs = [];
- for (const list of snapshot.lists) if (list.vocabKey) {
+ for (const list of snapshot.lists) {
   if (state !== owner || ai.token !== token) return;
   packs.push({listId: list.id, records: await loadVocabulary(list)});
  }
@@ -781,15 +786,16 @@ async function exportFullBackup() {
  }).catch(() => []);
  if (state !== owner || ai.token !== token) return;
  delete snapshot.learningCheckpoint;
- const contents = JSON.stringify({kind: 'spellingcoach-backup', v: 1, state: snapshot, packs, questionHistory: archived,
-  theme: themePreference.value});
- if (new Blob([contents]).size > MAX_IMPORT) throw Error('The backup is too large. Export individual vocabulary packs first.');
- if (await exportBackupImages(JSON.parse(contents))) return;
- download('WordLab full backup.json', contents, 'application/json');
+ const backup = {kind: 'spellingcoach-backup', v: 1, state: snapshot, packs, questionHistory: archived,
+  theme: themePreference.value};
+ if (new Blob([JSON.stringify(backup)]).size > MAX_IMPORT) throw Error('The backup is too large. Export individual vocabulary packs first.');
+ if (await exportBackupImages(backup)) return;
+ download('WordLab full backup.json', JSON.stringify(backup), 'application/json');
 }
 
 async function restoreFullBackup(backup) {
  const old = state, token = ai.token;
+ if(typeof selectBackupMedia==='function')selectBackupMedia(backup);
  if (backup.v !== 1 || backup.state?.v !== 2 || !Array.isArray(backup.state.lists) || !Array.isArray(backup.packs)) {
   throw Error('This full backup format is unsupported.');
  }
@@ -818,6 +824,7 @@ async function restoreFullBackup(backup) {
  }
  if (!confirm('Replace all lists, settings, and progress in this browser with this full backup?')) return 'Restore cancelled.';
  const store = staged.size ? await getStore() : null;
+ const mediaStage=typeof prepareBackupMedia==='function'?await prepareBackupMedia(backup,restored):null;
  const stagedKeys = [];
  try {
   for (const list of restored.lists) if (staged.has(list.id)) {
@@ -831,6 +838,7 @@ async function restoreFullBackup(backup) {
   state = restored;
   if (!save()) throw Error('Browser storage could not restore the backup.');
  } catch (error) {
+  if(mediaStage)await mediaStage.rollback();
   if (ai.token === token && state === restored) state = old;
   if (store) for (const key of stagedKeys) await store.remove(key).catch(() => {});
   throw error;
@@ -854,7 +862,7 @@ async function restoreFullBackup(backup) {
  vocabCache = {key: null, records: null};
  renderSetup();
  show(state.session || state.learningSession ? 'resume-screen' : 'setup-screen');
- return 'Full backup restored.';
+ return 'Full backup restored.'+(mediaStage?.message || '');
 }
 let editorRecords = [];
 let editorList = null;
@@ -1245,7 +1253,7 @@ function initCoach() {
   } catch (error) { editorStatusText(error.message); }
  };
  $('vocab-export').onclick = () => {
-  try { if(editorRecords.some(row=>row.image)) {exportSetImages().catch(e=>editorStatusText(e.message));return;}
+  try { if(typeof openSetExport==='function'){openSetExport();return;}
    download('WordLab vocabulary.json', JSON.stringify(outputPack(editorList, editorRecords), null, 2), 'application/json'); }
   catch (error) { editorStatusText(error.message); }
  };
@@ -1268,7 +1276,9 @@ function initCoach() {
    const data = /\.zip$/i.test(file.name) || signature[0]===80 && signature[1]===75 ? await readMediaArchive(file,true) : await readImport(file);
    if (state !== owner || ai.token !== token) return;
    if (data.kind === 'spellingcoach-pack') {
-    $('tools-dialog').close(); previewPack(data);
+    $('tools-dialog').close();
+    if(data.mediaArchive && typeof mountArchivePreview==='function'){openTermImport();mountArchivePreview(termImport,{pack:data,mediaArchive:data.mediaArchive});}
+    else previewPack(data);
    } else if (data.kind === 'spellingcoach-backup') {
     const result = await restoreFullBackup(data); $('tools-dialog').close(); status(result);
    } else {

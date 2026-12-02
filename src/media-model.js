@@ -1,7 +1,7 @@
 // Shared by the browser and Worker. Image bytes never belong in vocabulary JSON.
 const MediaModel = (() => {
  const MB = 1024 * 1024;
- const limits = {original:10*MB, pixels:20000000, image:MB, edge:1600, set:50*MB, owner:250*MB, zip:50*MB, expanded:100*MB, entries:500};
+ const limits = {original:10*MB, pixels:20000000, image:MB, edge:1600, set:50*MB, owner:250*MB, zip:50*MB, expanded:100*MB, entries:6500};
  const fields = ['id','hash','type','width','height','size','alt','source','credit','license'];
  function validate(image) {
   if (!image || typeof image !== 'object' || Array.isArray(image) || Object.keys(image).some(k=>!fields.includes(k)) ||

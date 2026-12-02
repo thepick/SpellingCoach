@@ -58,7 +58,7 @@ const TermImports = (() => {
   for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--)if(v.getUint32(i,true)===0x06054b50 && i+22+v.getUint16(i+20,true)===bytes.length){end=i;break;}
   if(end<0 || v.getUint16(end+4,true) || v.getUint16(end+6,true))throw Error('Choose a complete, single ZIP archive.');
   const count=v.getUint16(end+10,true),size=v.getUint32(end+12,true),start=v.getUint32(end+16,true);
-  if(count>500 || count===65535 || start+size!==end || v.getUint16(end+8,true)!==count)throw Error('Unsupported or oversized ZIP directory.');
+  if(count>6500 || count===65535 || start+size!==end || v.getUint16(end+8,true)!==count)throw Error('Unsupported or oversized ZIP directory.');
   const entries=new Map();let at=start,total=0;
   for(let i=0;i<count;i++) {
    if(at+46>end || v.getUint32(at,true)!==0x02014b50)throw Error('Invalid ZIP directory.');
@@ -66,7 +66,7 @@ const TermImports = (() => {
    const name=new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(at+46,at+46+length));
    const directory=name.endsWith('/');const normalized=path(directory?name.slice(0,-1):name);
    const type=(v.getUint32(at+38,true)>>>16)&0xf000;
-   if(flags&1 || ![0,8].includes(method) || type===0xa000 || entries.has(normalized) || /\.(zip|7z|rar)$/i.test(name) || expanded>10*1024*1024)throw Error('ZIP contains an unsupported, duplicate, or oversized file.');
+   if(flags&1 || ![0,8].includes(method) || type===0xa000 || entries.has(normalized) || /\.(zip|7z|rar)$/i.test(name) || expanded>(normalized==='backup.json'?64:10)*1024*1024)throw Error('ZIP contains an unsupported, duplicate, or oversized file.');
    total+=expanded;if(total>100*1024*1024)throw Error('ZIP expands beyond 100 MB.');
    if(!directory)entries.set(normalized,{size:expanded,crc:v.getUint32(at+16,true)});
    at+=46+length+extra+comment;

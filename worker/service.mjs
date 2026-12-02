@@ -936,6 +936,7 @@ export class VocabularyService {
           return json({deleted:true});
         }
         if (operation === 'retry' && method === 'POST') return json(await this.accounts.retry(identity,id));
+        if (operation === 'audio' && prompt && method === 'PUT') return json(await this.accounts.importAudio(identity,id,prompt,request));
         if (operation === 'audio' && prompt && method === 'GET') {
           const entry = record.recordings.find(r => r.key === prompt && r.status === 'ready');
           const clip = entry && this.one('SELECT bytes FROM teacher_audio WHERE owner = ? AND key = ?',identity.teacherId,entry.cacheKey);

@@ -1,5 +1,6 @@
 import { ApiError, requireInput, shape, shortId, validatePack, parseSettings, DEFAULT_SETTINGS } from './validation.mjs';
 import Learning from '../src/learning.js';
+import Dictation from '../src/dictation.js';
 import { hasSpeechSignal } from './dictation.mjs';
 
 const encode = new TextEncoder();
@@ -12,6 +13,8 @@ const random = () => b64(crypto.getRandomValues(new Uint8Array(24)));
 const digest = async value => b64(new Uint8Array(await crypto.subtle.digest('SHA-256', encode.encode(value))));
 const publicTeacher = record => ({id:record.id, username:record.username, name:record.name, isAdmin:record.id === 'operator'});
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const hexDigest = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+const reusableRecording = r => r.imported === true || r.cacheKey === JSON.stringify([r.skill,r.text,'openrouter','mistralai/voxtral-mini-tts-2603','en_paul_neutral']);
 function secureEquals(left,right) {
   if (typeof left !== 'string' || typeof right !== 'string' || left.length !== right.length) return false;
   let mismatch = 0;
@@ -255,7 +258,8 @@ export class TeacherAccounts {
   }
 
   async saveSet(identity,input) {
-    requireInput(shape(input,['pack','expectedVersion','generationSettings']) && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion >= 0,'Provide a private set and its last saved version.');
+    requireInput(shape(input,['pack','expectedVersion','generationSettings','deferAudio']) && Number.isSafeInteger(input.expectedVersion) && input.expectedVersion >= 0 &&
+      (input.deferAudio === undefined || typeof input.deferAudio === 'boolean'),'Provide a private set and its last saved version.');
     const pack = validatePack(input.pack,{allowSpellingOnly:true,allowDraft:true});
     const generationSettings = input.generationSettings === undefined ? undefined : parseSettings(input.generationSettings,true);
     const owner = identity.teacherId;
@@ -264,8 +268,11 @@ export class TeacherAccounts {
       this.s.media.assertAssets(pack,owner);
       const existing = this.readSet(owner,pack.id);
       const samePack = existing && existing.pack.version === pack.version && same(existing.pack,pack);
-      const oldVoice = existing?.recordings.some(r => r.status === 'ready' && r.cacheKey !== JSON.stringify([r.skill,r.text,'openrouter','mistralai/voxtral-mini-tts-2603','en_paul_neutral']));
-      if (samePack && !oldVoice && (generationSettings === undefined || same(existing.generationSettings,generationSettings))) return existing;
+      const oldVoice = existing?.recordings.some(r => r.status === 'ready' && !reusableRecording(r));
+      if (samePack && !oldVoice && (generationSettings === undefined || same(existing.generationSettings,generationSettings))) {
+        if (input.deferAudio) this.s.sql.exec('UPDATE teacher_audio_queue SET due = NULL WHERE owner = ? AND id = ? AND version = ?',owner,pack.id,pack.version);
+        return existing;
+      }
       if ((existing?.pack.version ?? 0) !== input.expectedVersion) fail(409,'pack_version','The saved set changed. Reload before saving again.');
       if (samePack && generationSettings !== undefined && !same(existing.generationSettings,generationSettings)) fail(409,'pack_version','Increase the set version when changing generation settings.');
       if (existing && existing.pack.version >= pack.version && !samePack) {
@@ -273,13 +280,13 @@ export class TeacherAccounts {
       }
       const recordings = pack.words.flatMap((word,index) => Learning.practiceAudioPrompts(word,index).map(prompt => {
         const old = existing?.recordings.find(r => r.text === prompt.text && r.skill === prompt.skill && r.status === 'ready'
-          && r.cacheKey === JSON.stringify([prompt.skill,prompt.text,'openrouter','mistralai/voxtral-mini-tts-2603','en_paul_neutral']));
+          && reusableRecording(r));
         const cached = old || this.cachedPrompt(owner,prompt);
-        return {...prompt,word:word.word,status:cached ? 'ready' : 'pending',...(cached ? {cacheKey:cached.cacheKey,provider:cached.provider,voice:cached.voice} : {})};
+        return {...prompt,word:word.word,status:cached ? 'ready' : 'pending',...(cached ? {cacheKey:cached.cacheKey,provider:cached.provider,voice:cached.voice,...(cached.imported ? {imported:true} : {})} : {})};
       }));
       const saved = {pack,recordings,...((generationSettings ?? existing?.generationSettings) ? {generationSettings:generationSettings ?? existing.generationSettings} : {})};
       this.writeSet(owner,saved);
-      this.s.sql.exec('INSERT OR REPLACE INTO teacher_audio_queue VALUES (?, ?, ?, ?)',owner,pack.id,pack.version,recordings.some(r => r.status !== 'ready') ? this.s.now() : null);
+      this.s.sql.exec('INSERT OR REPLACE INTO teacher_audio_queue VALUES (?, ?, ?, ?)',owner,pack.id,pack.version,!input.deferAudio && recordings.some(r => r.status !== 'ready') ? this.s.now() : null);
       return saved;
     });
     await this.s.scheduleAudio();
@@ -291,6 +298,47 @@ export class TeacherAccounts {
     const cacheKey = JSON.stringify([prompt.skill,prompt.text,provider,model,voice]);
     if (this.s.one('SELECT key FROM teacher_audio WHERE owner = ? AND key = ?',owner,cacheKey)) return {cacheKey,provider,voice};
     return null;
+  }
+
+  async importAudio(identity,id,key,request) {
+    const params=new URL(request.url).searchParams,version=Number(params.get('version'));
+    const promptHash=params.get('promptHash'),hash=params.get('hash');
+    requireInput(Number.isSafeInteger(version) && version>0 && /^[a-f0-9]{64}$/.test(promptHash || '') && /^[a-f0-9]{64}$/.test(hash || ''),'Provide the set version and audio checksums.');
+    if (!/^audio\/wav(?:;|$)/i.test(request.headers.get('Content-Type') || '')) fail(415,'unsupported_media','Send a PCM WAV recording.');
+    const owner=identity.teacherId,record=this.readSet(owner,id);
+    if (!record) fail(404,'not_found','Saved set unavailable.');
+    if (record.pack.version!==version) fail(409,'pack_version','The set changed. Reopen it before importing audio.');
+    const prompt=record.recordings.find(r=>r.key===key);
+    if (!prompt) fail(404,'not_found','This recording is unavailable.');
+    const snapshot=JSON.stringify([prompt.skill,prompt.text]);
+    if (await hexDigest(encode.encode(snapshot))!==promptHash) fail(409,'prompt_changed','The recording does not match the current spoken prompt.');
+    if (!request.body || Number(request.headers.get('Content-Length'))>Dictation.MAX_WAV_BYTES) fail(413,'audio_size','Choose a WAV recording up to 2 MB.');
+    const reader=request.body.getReader(),parts=[];let size=0;
+    for (;;) {
+      const {done,value}=await reader.read();if(done)break;
+      size+=value.byteLength;
+      if (size>Dictation.MAX_WAV_BYTES) {await reader.cancel();fail(413,'audio_size','Choose a WAV recording up to 2 MB.');}
+      parts.push(value);
+    }
+    const bytes=new Uint8Array(size);let offset=0;
+    for (const part of parts) {bytes.set(part,offset);offset+=part.byteLength;}
+    try {Dictation.validateRecording(bytes.buffer);if(!hasSpeechSignal(bytes))throw Error('The recording is mostly silent.');}
+    catch(error) {fail(400,'invalid_audio',error.message);}
+    if (await hexDigest(bytes)!==hash) fail(400,'audio_checksum','The recording checksum does not match.');
+    const saved=this.s.atomic(()=>{
+      if (!this.unchanged(identity)) fail(409,'account_changed','Your account changed. Reopen the set.');
+      const latest=this.readSet(owner,id),current=latest?.recordings.find(r=>r.key===key);
+      if (latest?.pack.version!==version || !current || JSON.stringify([current.skill,current.text])!==snapshot) fail(409,'pack_version','The set changed while importing audio.');
+      const cacheKey=JSON.stringify([current.skill,current.text,'imported',hash]);
+      this.s.sql.exec('INSERT OR IGNORE INTO teacher_audio VALUES (?, ?, ?)',owner,cacheKey,bytes.buffer);
+      Object.assign(current,{status:'ready',imported:true,provider:'imported',voice:'original recording',cacheKey});
+      delete current.error;delete current.errorCode;
+      this.writeSet(owner,latest);
+      this.s.sql.exec('UPDATE teacher_audio_queue SET due = NULL WHERE owner = ? AND id = ?',owner,id);
+      return latest;
+    });
+    await this.s.scheduleAudio();
+    return this.setDetail(owner,saved);
   }
 
   writeSet(owner,record) {

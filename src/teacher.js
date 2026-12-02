@@ -234,7 +234,7 @@ function renderSetWorkspace() {
  if(workspaceEdit?.error)$('workspace-words-editor').open=true;
  $('workspace-refresh-link').hidden=sharing.linkLookup!=='error';
  $('ai-generate').textContent=ai.listId===list.id && ai.job?.status==='paused' ? 'Continue sentences and audio' : 'Generate sentences and audio';
- $('teacher-retry-audio').hidden=true;
+ $('teacher-retry-audio').hidden=!Array.isArray(list.archiveAudio) || !audio || audio.pending || audio.ready>=audio.total;
  $('ai-prepare-audio').hidden=true;
  $('ai-retry-words').hidden=true;
  $('ai-resume').hidden=true;
@@ -642,7 +642,8 @@ async function autosaveTeacherSet(list) {
   $('teacher-private-audio-status').textContent = 'Saving privately and queuing recordings…';
   let saved;
   try { saved = await service('/teacher/sets', {root,token,method:'POST',body:{pack,expectedVersion:list.remoteVersion || 0,
-   ...(GenerationSettings.validate(list.generationSettings)?{generationSettings:GenerationSettings.validate(list.generationSettings)}:{})}}); }
+   ...(GenerationSettings.validate(list.generationSettings)?{generationSettings:GenerationSettings.validate(list.generationSettings)}:{}),
+   ...(Array.isArray(list.archiveAudio)?{deferAudio:true}:{})}}); }
   catch (error) {
    if (ai.token !== token || state !== owner) return;
    if (error.status === 409) { list.remoteConflict = true; save(); throw Error('This set changed in another tab or browser. Export your local changes, then reload saved sets before editing again.'); }
@@ -652,6 +653,10 @@ async function autosaveTeacherSet(list) {
   list.packId = saved.pack.id; list.remoteVersion = saved.pack.version; save();
   if (list.updatedAt !== stamp || (list.packVersion || 1)!==pack.version) return;
   list.packVersion = saved.pack.version;
+  if(Array.isArray(list.archiveAudio)){
+   saved=await uploadImportedAudio(list,pack,{root,token,owner}) || saved;
+   if(ai.token!==token || state!==owner || list.updatedAt!==stamp || (list.packVersion || 1)!==pack.version)return;
+  }
   list.audioStatus = saved.audioStatus; save(); renderPrivateAudio(); watchPrivateAudio();
   status('Set saved privately. Recordings prepare automatically.');
  });
