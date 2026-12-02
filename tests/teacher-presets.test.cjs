@@ -5,9 +5,11 @@ const vm=require('node:vm');
 const Settings=require('../src/generation-settings.js');
 
 function harness(){
+ const node=()=>({value:'',checked:false,textContent:'',dataset:{},hidden:false,setAttribute(){},replaceChildren(){},append(){}});
  const elements=new Map(), context=vm.createContext({ensureTeacherImages:async()=>{},renderQuestionImage(){},renderStudyImage(){},resetMediaUI(){},GenerationSettings:Settings,URL,URLSearchParams,console,setTimeout,clearTimeout,entryPage:'teacher',now:()=> 'now',
-  document:{body:{dataset:{entry:'teacher'}}},location:{hostname:'127.0.0.1',origin:'http://127.0.0.1'},
-  $:id=>{if(!elements.has(id))elements.set(id,{value:'',checked:false,textContent:'',dataset:{},hidden:false,setAttribute(){}});return elements.get(id);}});
+  isVocabularyDraft:row=>row.vocabulary && row.vocabulary.status!=='approved',editorInline:false,
+  document:{body:{dataset:{entry:'teacher'}},createElement:node},location:{hostname:'127.0.0.1',origin:'http://127.0.0.1'},
+  $:id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);}});
  vm.runInContext(fs.readFileSync('src/teacher.js','utf8'),context);
  vm.runInContext('renderWorkspaceVocabulary=()=>{}',context);
  vm.runInContext("state={lists:[]};ai={root:'http://127.0.0.1',token:'teacher-token',teacher:{id:'teacher-a'},role:'teacher',config:{}};save=()=>true;selectedList=()=>state.lists[0]||null;",context);

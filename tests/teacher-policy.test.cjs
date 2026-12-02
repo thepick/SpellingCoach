@@ -3,14 +3,22 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 
+test('a sharing blocker opens its exact approved word even when another word is a draft',async()=>{
+ const h=harness(),opened=[];
+ h.context.openVocabularyEditor=async(...args)=>{opened.push(args);return true;};
+ h.run("records=[{word:'draft',vocabulary:{status:'draft'}},{word:'approved',vocabulary:{status:'approved'}}];sharing={list,records};$('shared-mode').value='mixed';$('prepare-share-screen').hidden=true");
+ await h.run("$('ai-publish-review').onclick('approved')");
+ assert.deepEqual(opened[0],['',false,'approved']);
+});
+
 function harness(){
  const nodes=new Map(), stored=new Map();
  const node=()=>({value:'',checked:false,hidden:false,disabled:false,dataset:{},textContent:'',open:false,
   addEventListener(){},setAttribute(){},replaceChildren(){},append(){},focus(){},querySelector(){return node();},close(){this.open=false;},showModal(){this.open=true;}});
  const context=vm.createContext({spellingModel:require('../src/spelling.js'),GenerationSettings:require('../src/generation-settings.js'),SharedReview:require('../src/shared-review.js'),
   URL,URLSearchParams,console,setTimeout:()=>0,clearTimeout(){},entryPage:'teacher',
-  LOCAL_PREVIEW_KEY:'wordlab.local-preview',
-  document:{body:{dataset:{entry:'teacher'}}},location:{origin:'https://site.test',href:'https://site.test/',hash:'',pathname:'/'},
+  LOCAL_PREVIEW_KEY:'wordlab.local-preview',editorInline:false,isVocabularyDraft:row=>row.vocabulary && row.vocabulary.status!=='approved',
+  document:{body:{dataset:{entry:'teacher'}},createElement:node},location:{origin:'https://site.test',href:'https://site.test/',hash:'',pathname:'/'},
   localStorage:{getItem:key=>stored.get(key)||null,setItem:(key,value)=>stored.set(key,value)},
   $:id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);},window:{open(){}},
   Dictation:{canonicalPackId:id=>id},Vocabulary:{spelling:require('../src/spelling.js'),validatePack:pack=>pack,normalizeWords:require('../src/vocabulary.js').normalizeWords},

@@ -12,6 +12,7 @@ const workspaceHomes = new Map();
 let workspaceVocabularySnapshot = '';
 let workspaceVocabularyOwner = null;
 let workspaceVocabularyList = null;
+let workspaceApproval = null;
 let audioStatusTimer;
 let privateAudioTimer;
 let restoringTeacherSets = false;
@@ -173,7 +174,7 @@ function renderTeacherView(view) {
 }
 
 function workspaceSavePending() {
- return hasSpellingDrafts(sharing.list) || !!workspaceEdit && workspaceEdit.list===sharing.list && (workspaceEdit.pending || !!workspaceEdit.error);
+ return !!workspaceApproval || hasSpellingDrafts(sharing.list) || !!workspaceEdit && workspaceEdit.list===sharing.list && (workspaceEdit.pending || !!workspaceEdit.error);
 }
 function currentStudentLink() {
  return !workspaceSavePending() && !!ai.published && ai.publishedListId===sharing.list?.id &&
@@ -300,33 +301,97 @@ function spellingAudioControls(row,list) {
  const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Spelling audio & pronunciation';details.append(summary,form);return details;
 }
 
+function renderWorkspaceApprovals() {
+ const drafts=(sharing.records || []).filter(isVocabularyDraft);
+ $('workspace-approve-all').textContent=drafts.length ? 'Approve all ('+drafts.length+')' : 'Approve all';
+ $('workspace-approve-all').disabled=!drafts.length || workspaceSavePending() || editorInline;
+ $('workspace-review-count').textContent=drafts.length ? drafts.length+(drafts.length===1?' word needs':' words need')+' approval' :
+  sharing.records?.some(row=>row.vocabulary) ? 'All vocabulary approved' : '';
+}
+
+async function approveWorkspaceVocabulary(words) {
+ const list=sharing.list, owner=state, token=ai.token;
+ if(workspaceApproval)throw Error('Approval is already in progress. Please wait.');
+ if(!list || selectedList()!==list)throw Error('This workspace changed. Reopen the set.');
+ if(workspaceSavePending() || editorInline)throw Error('Save or discard unfinished edits before approving vocabulary.');
+ const revision=vocabularyRevision(list), request={list,owner,token};
+ const current=()=>state===owner && ai.token===token && selectedList()===list && sharing.list===list && workspaceApproval===request;
+ workspaceApproval=request;renderWorkspaceVocabulary();renderSharing();
+ try {
+  const records=await loadVocabulary(list);
+  if(!current() || !sameVocabularyRevision(list,revision) || hasSpellingDrafts(list) || editorInline ||
+    workspaceEdit?.list===list && (workspaceEdit.pending || workspaceEdit.error))throw Error('This workspace changed. Finish your edits, then try approval again.');
+  let count=0;
+  const next=records.map(row=>{
+   if(!isVocabularyDraft(row) || words && !words.includes(row.word))return row;
+   try { const vocabulary=Vocabulary.validateRecord(row.word,{...row.vocabulary,status:'approved'});count++;return {...row,vocabulary}; }
+   catch(error){throw Error(row.word+': '+error.message);}
+  });
+  if(!count)return;
+  const written=await saveVocabulary(list,next,{packVersion:(list.packVersion || 1)+1},()=>{
+   if(!current())throw Error('This workspace changed. Reopen the set.');
+  });
+  if(!current())return;
+  if(!sameVocabularyRevision(list,written))throw Error('The set changed while approving. Reopen it to check the latest wording.');
+  if(current())teacherStatus('Approved '+count+(count===1?' word.':' words.')+' Changes stay private until you update the student link.');
+ } finally {
+  if(workspaceApproval===request){
+   // A failed remote sync can follow a successful browser save; show the stored state.
+   if(current())await refreshSetWorkspace().catch(()=>{});
+   workspaceApproval=null;renderWorkspaceVocabulary();renderSharing();
+  }
+ }
+}
+
+async function revealWorkspaceWord(word) {
+ const list=sharing.list;
+ if(!$('prepare-share-screen').hidden) {
+  if(editorInline && !await closeVocabularyEditor())return;
+  if(sharing.list!==list)return;
+  const card=Array.from($('workspace-generated-list').children).find(item=>item.dataset.word===word);
+  if(!card){teacherStatus('This word is no longer in the current set. Reopen the set to refresh it.');return;}
+  $('workspace-vocabulary').open=true;card.open=true;
+  card.scrollIntoView({block:'center'});card.querySelector('summary').focus();
+ } else await $('ai-publish-review').onclick(word);
+}
+
 function renderWorkspaceVocabulary() {
+ renderWorkspaceApprovals();
  if (editorInline) return; // Keep unsaved fields and focus intact while audio or generation updates arrive.
  const list = sharing.list, rows = sharing.records || [], host = $('workspace-generated-list');
- const snapshot = JSON.stringify([list?.id, list?.updatedAt, rows, list?.audioStatus]);
+ const snapshot = JSON.stringify([list?.id, list?.updatedAt, rows, list?.audioStatus,!!workspaceApproval]);
  const sameWorkspace = workspaceVocabularyOwner === state && workspaceVocabularyList === list;
  if(spellingDraftOwner!==state){spellingDrafts.clear();spellingDraftOwner=state;}
  if(sameWorkspace && [...spellingDrafts.keys()].some(key=>JSON.parse(key)[0]===list?.id))return;
  if (sameWorkspace && snapshot === workspaceVocabularySnapshot) return;
  workspaceVocabularySnapshot = snapshot;
  workspaceVocabularyOwner = state; workspaceVocabularyList = list;
- const expanded = new Map(sameWorkspace ? Array.from(host.children, item => [item.dataset.word, item.open]) : []);
+ const focusedCard=document.activeElement?.closest?.('.generated-word');
+ const focusedWord=Array.from(host.children).includes(focusedCard)?focusedCard.dataset.word:null;
+ const expanded = new Map(sameWorkspace ? Array.from(host.children, item => [item.dataset.word,
+  {open:item.open,details:Array.from(item.querySelectorAll('details'),detail=>detail.open)}]) : []);
  // The shared editor is kept outside cards whenever the list is rebuilt.
  $('workspace-vocabulary').querySelector('.workspace-vocabulary-body').append($('workspace-review'));
  host.replaceChildren();
  rows.forEach((row, index) => {
   const card = document.createElement('details'), summary = document.createElement('summary');
   card.className = 'generated-word'; card.dataset.word = row.word;
-  card.open = expanded.has(row.word) ? expanded.get(row.word) : true;
-  summary.append(document.createTextNode(row.word));
+  card.id='workspace-word-'+index;
+  card.open = expanded.has(row.word) ? expanded.get(row.word).open : true;
+  const name=document.createElement('strong');name.className='generated-word-name';name.textContent=row.word;summary.append(name);
   const status = document.createElement('span');
   status.textContent = row.vocabulary?.status === 'approved' ? 'Approved' : row.vocabulary ? 'Needs review' : row.spelling ? 'Spelling sentence saved' : 'Needs spelling sentence';
-  summary.append(status); card.append(summary);
+  status.className='generated-word-status';
+  if(!row.vocabulary)name.append(status);
+  card.append(summary);
   const body = document.createElement('div'); body.className = 'generated-word-body stack';
   const definition = document.createElement('p'); definition.textContent = row.vocabulary?.definition || row.spelling?.sentence || 'Add a spelling sentence below, or prepare suggestions for the set.';
   body.append(definitionCard(row,definition,{list,context:'teacher'}));
-  body.append(imageEditControls(row,list));
-  body.append(spellingAudioControls(row,list));
+  const settings=document.createElement('details'),settingsTitle=document.createElement('summary');
+  settings.className='generated-word-settings';settingsTitle.textContent='Audio & image settings';
+  settings.append(settingsTitle,imageEditControls(row,list),spellingAudioControls(row,list));
+  const extras=document.createElement('details'),extrasTitle=document.createElement('summary');
+  extras.className='generated-extra-audio';extrasTitle.textContent='Practice sentences & examples';extras.append(extrasTitle);
   for (const prompt of Learning.practiceAudioPrompts(row, index)) {
    const clipRow = document.createElement('div'), text = document.createElement('p'), listen = document.createElement('button');
    clipRow.className = 'generated-clip';
@@ -344,20 +409,36 @@ function renderWorkspaceVocabulary() {
     if (state !== owner || ai.token !== token || selectedList() !== list || request !== dictationRequest) return;
     await playRecording(new Blob([bytes], {type:'audio/wav'}), 1, request);
    });
-   clipRow.append(text,listen); body.append(clipRow);
+   clipRow.append(text,listen); (prompt.skill==='spelling'?body:extras).append(clipRow);
   }
-  const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary';
-  edit.textContent = row.vocabulary ? 'Edit and approve' : 'Add wording';
+  const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'ghost small';
+  edit.textContent = row.vocabulary ? 'Edit' : 'Add wording';
   edit.setAttribute('aria-label', 'Edit vocabulary for ' + row.word);
-  edit.onclick = teacherAction(async () => {
+  edit.onclick = teacherAction(async event => {
+   event?.stopPropagation();
    if (workspaceSavePending()) return;
    if (!await openVocabularyEditor('', true, row.word)) return;
    body.append($('workspace-review')); card.open = true;
    displayVocabularyEditor(true);
    $('vocab-definition').focus();
   });
-  body.append(edit); card.append(body); host.append(card);
+  const approve=document.createElement('button');approve.type='button';approve.className='small';
+  approve.textContent=row.vocabulary?.status==='approved'?'Approved':'Approve';
+  approve.dataset.approved=String(row.vocabulary?.status==='approved');
+  approve.disabled=!isVocabularyDraft(row) || workspaceSavePending() || editorInline;
+  approve.setAttribute('aria-label',approve.textContent+' '+row.word);
+  approve.onclick=teacherAction(async event=>{
+   event?.stopPropagation();const owner=state;
+   try {await approveWorkspaceVocabulary([row.word]);}
+   finally {if(state===owner && sharing.list===list)Array.from(host.children).find(item=>item.dataset.word===row.word)?.querySelector('summary').focus();}
+  });
+  summary.append(edit,approve);
+  if(extras.children.length>1)body.append(extras);
+  body.append(settings);card.append(body);
+  Array.from(card.querySelectorAll('details')).forEach((detail,i)=>{detail.open=expanded.get(row.word)?.details[i] || false;});
+  host.append(card);
  });
+ if(focusedWord)Array.from(host.children).find(card=>card.dataset.word===focusedWord)?.querySelector('summary').focus();
 }
 async function refreshSetWorkspace() {
  const list=sharing.list, owner=state, token=ai.token, stamp=list?.updatedAt;
@@ -999,6 +1080,33 @@ function linkLookupProblem() {
   'Could not load existing link settings. Retry loading the link before sharing.':'';
 }
 
+function renderSharingBlockers(info,mode) {
+ const host=$('ai-publish-blockers'),list=sharing.list,owner=state;
+ host.replaceChildren();host.hidden=true;
+ if(!info || !list)return;
+ const groups=[
+  ['Needs approval',row=>mode!=='spelling' && isVocabularyDraft(row)],
+  ['Needs spelling sentence',row=>mode!=='vocabulary' && !row.spelling],
+  ['Needs vocabulary',row=>mode!=='spelling' && !info.approved.length && !info.drafts.length && !row.vocabulary]
+ ];
+ for(const [label,needed] of groups) {
+  const words=sharing.records.filter(needed);
+  if(!words.length)continue;
+  const line=document.createElement('p'),title=document.createElement('strong');title.textContent=label+':';line.append(title);
+  for(const row of words) {
+   const link=document.createElement('a');link.textContent=row.word;
+   link.href='#workspace-word-'+sharing.records.indexOf(row);
+   link.onclick=teacherAction(async()=>{
+    if(state!==owner || sharing.list!==list || $('shared-mode').value!==mode)throw Error('The set changed. Check the current sharing requirements.');
+    if(!sharing.records?.some(current=>current.word===row.word && needed(current))) {renderSharing();return;}
+    await revealWorkspaceWord(row.word);
+   });
+   line.append(link);
+  }
+  host.append(line);host.hidden=false;
+ }
+}
+
 function renderSharing() {
  const mode = $('shared-mode').value;
  $('shared-practice-summary').textContent='· '+($('shared-hints').checked?'Hints on':'Hints off')+' · '+($('shared-retype').checked?'Corrections on':'Corrections off');
@@ -1015,7 +1123,7 @@ function renderSharing() {
  const existingLink=!!ai.published && ai.publishedListId===sharing.list?.id;
  const hasLink = !lookupProblem && currentStudentLink();
  const legacyRules=existingLink && (typeof ai.publishedRetype!=='boolean' || typeof ai.publishedVariants!=='boolean');
- $('ai-publish-readiness').textContent = sharing.list?.remoteConflict ? 'This set has a version conflict. Export a backup, then use Tools → Recover saved sets. Your published link is unchanged.' : workspaceSavePending() ? 'Save or discard unfinished word and pronunciation edits before sharing this set.' : lookupProblem || (!sharing.list ? 'Create or select a set first.' :
+ $('ai-publish-readiness').textContent = sharing.list?.remoteConflict ? 'This set has a version conflict. Export a backup, then use Tools → Recover saved sets. Your published link is unchanged.' : workspaceApproval ? 'Approving vocabulary…' : workspaceSavePending() ? 'Save or discard unfinished word and pronunciation edits before sharing this set.' : lookupProblem || (!sharing.list ? 'Create or select a set first.' :
   !info ? 'Checking which words are ready…' : !sentenceReady ? 'Prepare a spelling sentence for every word before creating or updating this link. Use Prepare spelling sentences, or enter sentences under each word.' : info.ready && !audioReady ?
    (!ai.config.dictationEnabled ? ai.keys?.openrouter ? 'Paul audio is unavailable. Check API keys and retry before creating this student link.' : 'Connect OpenRouter in API keys to prepare paid Paul recordings before creating this student link.' : 'Waiting for recordings. Open Recording details under Words to check progress or retry failed recordings.') : mode === 'spelling' ?
    'Ready to share. Students will spell all ' + info.words.length + ' words.' : drafts.length ?
@@ -1027,6 +1135,7 @@ function renderSharing() {
       'Ready to share. Students will practice ' + approved.length + (approved.length === 1 ? ' word' : ' words') + ' with approved vocabulary.');
  if(legacyRules && !lookupProblem)$('ai-publish-readiness').textContent+=' This older link still works. Update the student link to save the explicit student rules shown here.';
  $('ai-publish-readiness').className = needsReview ? 'notice' : 'hint';
+ renderSharingBlockers(info,mode);renderWorkspaceApprovals();
  $('ai-vocabulary-details').hidden = !info || mode === 'spelling';
  $('ai-vocabulary-words').textContent = [['Approved', approved], ['Needs review', drafts], ['No vocabulary', missing]]
   .filter(([, words]) => words.length).map(([label, words]) => label + ': ' + words.join(', ')).join('\n');
@@ -1251,6 +1360,11 @@ function initTeacher() {
   const filter=sharing.records?.some(row=>row.vocabulary && row.vocabulary.status!=='approved')?'draft':'';
   await openVocabularyEditor(filter,true);
  });
+ $('workspace-approve-all').onclick=teacherAction(async()=>{
+  const owner=state,list=sharing.list;
+  try {await approveWorkspaceVocabulary();}
+  finally {if(state===owner && sharing.list===list)($('workspace-approve-all').disabled?$('workspace-review-count'):$('workspace-approve-all')).focus();}
+ });
  $('teacher-open-drafting').onclick = ()=>showTeacherTools('workspace');
  $('teacher-open-connections').onclick = ()=>showTeacherTools('setup');
  $('teacher-open-presets').onclick = ()=>showTeacherTools('presets');
@@ -1287,13 +1401,15 @@ function initTeacher() {
   renderSharing();
  };
  let returnToSharing = '';
- $('ai-publish-review').onclick = async () => {
+ $('ai-publish-review').onclick = async event => {
+  const preferred=typeof event==='string'?event:'';
   const dialog = $('teacher-dialog');
   const info = SharedReview.sharingContent(sharing.records, $('shared-mode').value);
-  if(!$('prepare-share-screen').hidden){$('workspace-vocabulary').open=true;await openVocabularyEditor(info.drafts.length?'draft':'missing',true);return;}
+  const filter=preferred?'':info.drafts.length?'draft':'missing';
+  if(!$('prepare-share-screen').hidden){$('workspace-vocabulary').open=true;await openVocabularyEditor(filter,true,preferred);return;}
   const view = dialog.dataset.view;
   dialog.close();
-  if (await openVocabularyEditor(info.drafts.length ? 'draft' : 'missing')) {
+  if (await openVocabularyEditor(filter,false,preferred)) {
    returnToSharing = view;
    $('vocab-close').textContent = 'Back to sharing';
   } else showTeacherTools(view);

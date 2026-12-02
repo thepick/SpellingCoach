@@ -236,8 +236,22 @@ details > summary { cursor: pointer; }
 .lesson-controls #learning-answer { margin-top: 0; }
 .lesson-controls #learning-next { margin-top: 0; }
 .generated-word { border: 1px solid var(--line); border-radius: 12px; padding: .75rem 1rem; background: var(--bg); }
-.generated-word > summary { font-weight: 700; overflow-wrap: anywhere; }
-.generated-word > summary span { color: var(--muted); font-weight: 400; font-size: .9rem; margin-left: .6rem; }
+.generated-word > summary { display: flex; align-items: center; gap: .5rem; font-weight: 700; overflow-wrap: anywhere; }
+.generated-word > summary::before { content: '▸'; flex: none; }
+.generated-word[open] > summary::before { content: '▾'; }
+.generated-word-name { flex: 1; min-width: 0; }
+.generated-word-status { display: block; color: var(--muted); font-weight: 400; font-size: .9rem; }
+.generated-word > summary > button { flex: none; width: auto; min-height: 44px; margin: 0; padding: .5rem .7rem; }
+.generated-word > summary > button[data-approved="true"] { opacity: 1; background: var(--goodbg); color: var(--good); border-color: transparent; }
+.workspace-approval-bar { display: flex; justify-content: space-between; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.workspace-approval-bar p { margin: 0; }
+.workspace-approval-bar button { width: auto; margin: 0; }
+.generated-extra-audio, .generated-word-settings { border-top: 1px solid var(--line); padding-top: .35rem; }
+.generated-word-settings > details { margin: .5rem 0 .5rem 1rem; }
+.generated-extra-audio > .generated-clip:first-of-type { border-top: 0; }
+.blocking-words p { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .8rem; margin: .4rem 0; }
+.blocking-words a { display: inline-block; padding: .25rem 0; overflow-wrap: anywhere; }
+.generated-word { scroll-margin-block: 2rem; }
 .generated-word-body { padding-top: .6rem; }
 .generated-word-body > p { margin: .25rem 0; line-height: 1.5; }
 .generated-clip { display: flex; align-items: center; gap: .75rem; padding: .6rem 0; border-top: 1px solid var(--line); }

@@ -5,11 +5,13 @@ const vm = require('node:vm');
 
 function harness(options={}) {
  const elements = new Map();
+ const node=()=>({textContent:'',value:'',hidden:false,checked:false,replaceChildren(){},append(){}});
  const context = vm.createContext({spellingModel:require('../src/spelling.js'),ensureTeacherImages:async()=>{},renderQuestionImage(){},renderStudyImage(){},resetMediaUI(){},GenerationSettings:require('../src/generation-settings.js'),console, URL, URLSearchParams, setTimeout, clearTimeout,
   localStorage:{setItem(){},getItem(){return null;},removeItem(){}},
-  $:id => {if (!elements.has(id)) elements.set(id,{textContent:'',value:'',hidden:false,checked:false}); return elements.get(id);},
+  $:id => {if (!elements.has(id)) elements.set(id,node()); return elements.get(id);},
+  state:{},editorInline:false,isVocabularyDraft:row=>row.vocabulary && row.vocabulary.status!=='approved',
   entryPage:options.entryPage || 'teacher', location:options.location || {origin:'https://example.test'},
-  document:{body:{dataset:{entry:options.entryPage || 'teacher'}}},
+  document:{body:{dataset:{entry:options.entryPage || 'teacher'}},createElement:node},
  });
  vm.runInContext(fs.readFileSync('src/teacher.js','utf8'), context);
  vm.runInContext('renderWorkspaceVocabulary=()=>{}', context);
