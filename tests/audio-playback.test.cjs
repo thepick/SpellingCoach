@@ -221,3 +221,26 @@ test('a stale older media error cannot evict the newer completed clip',async()=>
  await h.run("playPublishedRecording('/new.wav',false,failed)");
  assert.equal(downloads,2);assert.equal(h.errors.length,0);
 });
+
+
+test('configured spelling uses the full prompt for flashcard audio and device fallback',async()=>{
+ const h=harness();
+ h.context.Learning=require('../src/learning.js');
+ h.run("let requested;sharedAudioPath=(id,word,type,spoken)=>{requested=spoken;return null;};studyState={list:{id:'local'},rows:[{word:'demote',spelling:{sentence:'They had to demote him.',pronunciation:'dee-moat'}}],revealed:false};sharedReview=null;");
+ h.elements.set('study-reverse',{checked:false});
+ await h.run("playStudyRecordings({word:'demote',audio:'demote',frontAudio:'demote'})");
+ assert.equal(h.run('requested'),'dee-moat. They had to dee-moat him. dee-moat.');
+ assert.equal(h.spoken[0][0],h.run('requested'));
+});
+
+
+test('resumed spelling uses current published audio for the exact canonical word only',()=>{
+ const h=harness();h.context.Learning=require('../src/learning.js');h.context.Dictation=require('../src/dictation.js');
+ h.run("findPackList=()=>({id:'local'});sharedReview={pack:{id:'set',version:2,words:[{word:'demote',spelling:{sentence:'They had to demote him.',pronunciation:'dee-moat'}}]},origin:'https://fixture.test',audio:new Set(['0-s'])}");
+ const expected='https://fixture.test/api/packs/set/audio/2/0-s';
+ assert.equal(h.run("sharedAudioPath('local','demote','dictation','demote')"),expected);
+ assert.equal(h.run("sharedAudioPath('local','demote','dictation','An older contextual prompt.')"),expected);
+ assert.equal(h.run("sharedAudioPath('local','demote,','dictation','demote')"),null);
+ assert.equal(h.run("sharedAudioPath('local','demote','word-bank','An older contextual prompt.')"),null);
+ h.run("sharedReview.audio.clear()");assert.equal(h.run("sharedAudioPath('local','demote','dictation','demote')"),null);
+});

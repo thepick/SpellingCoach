@@ -42,14 +42,15 @@ async function playRecording(recording, rate, request, onStart, onError) {
 function sharedAudioPath(listId, word, type, spoken) {
  const review = sharedReview;
  if (!review || findPackList(review.pack.id, review.origin)?.id !== listId) return null;
- const bundled = review.origin === location.origin && Dictation.publishedClip(review.pack, word, type, spoken);
+ const contextual=type==='dictation' && review.pack.words?.some(row=>row.word===word && row.spelling);
+ const bundled = !contextual && review.origin === location.origin && Dictation.publishedClip(review.pack, word, type, spoken);
  if (bundled) return bundled;
  if (!review.audio?.size) return null;
  const index = review.pack.words.findIndex(row => row.word === word);
  if (index < 0) return null;
  const skill = type === 'dictation' ? 'spelling' : type === 'study' ? 'study' : 'vocabulary';
  const prompt = Learning.practiceAudioPrompts(review.pack.words[index], index)
-  .find(item => item.skill === skill && item.text === spoken && review.audio.has(item.key));
+  .find(item => item.skill === skill && (type === 'dictation' || item.text === spoken) && review.audio.has(item.key));
  return prompt ? review.origin + '/api/packs/' + encodeURIComponent(review.pack.id) + '/audio/' + review.pack.version + '/' + prompt.key : null;
 }
 
@@ -90,23 +91,25 @@ async function playPublishedRecording(path, slow, onError, onStart) {
  }
 }
 
-async function dictate(listId, word, vocabulary, rate, onError, onStart) {
+async function dictate(listId, word, vocabulary, rate, onError, onStart, spoken = word) {
  stopRecording();
  const request = dictationRequest;
- const recording = await readRecording(listId, word, vocabulary);
+ const recording = spoken === word ? await readRecording(listId, word, vocabulary) : null;
  if (request !== dictationRequest) return;
  if (recording) {
-  try { await playRecording(recording, rate, request, onStart, () => speak(word, rate, onError, onStart)); return; }
+  try { await playRecording(recording, rate, request, onStart, () => speak(spoken, rate, onError, onStart)); return; }
   catch (error) {
    if (request !== dictationRequest) return;
    stopRecording();
   }
  }
- speak(word, rate, onError, onStart);
+ speak(spoken, rate, onError, onStart);
 }
 
 async function playStudyRecordings(card, example) {
- const spoken = example || card.word, study = studyState;
+ const study = studyState;
+ const record=study.rows?.find(row=>row.word===card.word);
+ const spoken = example || (record ? Learning.spellingText(record) : card.word);
  const reverseHidden = $('study-reverse').checked && !study.revealed && !example;
  const clip = !reverseHidden && sharedAudioPath(study.list.id,card.word,example ? 'study' : 'dictation',spoken);
  const failed = () => {
@@ -118,7 +121,7 @@ async function playStudyRecordings(card, example) {
  if ($('study-audio-status')) $('study-audio-status').textContent = '';
  if (clip) await playPublishedRecording(clip,false,failed);
  else if (sharedReview?.preparedAudio) failed();
- else speak(example || (study.revealed ? card.audio : card.frontAudio),undefined,failed);
+ else speak(example || (study.revealed ? spoken : $('study-reverse').checked ? card.frontAudio : spoken),undefined,failed);
 }
 
 function editorRecordingTarget() {

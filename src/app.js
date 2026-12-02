@@ -71,9 +71,10 @@ async function start(ws,list,practice={}){
  if(!ws.length||!list)return;
  const records=await loadVocabulary(list).catch(()=>[]);
  if(state.session||state.learningSession)return;
+ const spellingPrompts=dictionary();for(const row of records)spellingPrompts[row.word]=Learning.spellingText(row);
  const meanings=dictionary();for(const {word,vocabulary} of records)if(vocabulary)meanings[word]={senseId:vocabulary.senseId,partOfSpeech:vocabulary.partOfSpeech,definition:vocabulary.definition};const defs=dictionary();for(const w of ws)defs[w]=(list.defs&&list.defs[w])||'';
  const perWord=dictionary();for(const w of ws){const old=state.progress[list.id]?.words?.[w]||{};perWord[w]={streak:0,misses:Number(old.misses)||0,lastSeen:Number(old.lastSeen)||null,initialDone:false,initialCorrect:false,missed:false,mastered:false,retypeMisses:0};}
- state.session={v:1,listId:list.id,listName:list.name,words:[...ws],defs,meanings,startedAt:now(),round:1,roundMembers:[],queue:[],current:'',currentType:'initial',phase:'prompt',perWord,log:[],missed:[],firstCorrect:0,initialCount:0,retypeMisses:0,...(typeof practice.retypeOnMiss==='boolean'?{retypeOnMiss:practice.retypeOnMiss}:{})};
+ state.session={v:1,listId:list.id,listName:list.name,words:[...ws],defs,meanings,spellingPrompts,startedAt:now(),round:1,roundMembers:[],queue:[],current:'',currentType:'initial',phase:'prompt',perWord,log:[],missed:[],firstCorrect:0,initialCount:0,retypeMisses:0,...(typeof practice.retypeOnMiss==='boolean'?{retypeOnMiss:practice.retypeOnMiss}:{})};
  buildRound(state.session);next(state.session);save();renderPractice(true);
 }
 function submit(s,text){
@@ -136,7 +137,7 @@ function setSpellingAnswerEnabled(enabled){
 }
 function playPracticeRecording(rate, slow = false){
  const s=state.session;if(!s||s.phase==='paused')return;
- const word=s.current, clip=sharedAudioPath(s.listId,word,'dictation',word);
+ const word=s.current, spoken=s.spellingPrompts?.[word] || word, clip=sharedAudioPath(s.listId,word,'dictation',spoken);
  const currentPrompt=()=>state.session===s&&s.phase==='prompt'&&s.current===word&&!$('practice-screen').hidden;
  const failed=(message='Audio is unavailable for this word. Try Replay word. If it still won’t play, pause or end the session.')=>{
   if(currentPrompt())feedback(message,'bad');
@@ -149,7 +150,7 @@ function playPracticeRecording(rate, slow = false){
  };
  if(clip)playPublishedRecording(clip,slow,()=>failed('The recording could not play. Press Replay word to try again.'),ready);
  else if(sharedReview?.preparedAudio)failed('The prepared recording is unavailable. Ask your teacher to prepare it before practicing.');
- else dictate(s.listId,word,s.meanings?.[word],rate,failed,ready);
+ else dictate(s.listId,word,s.meanings?.[word],rate,failed,ready,spoken);
 }
 function renderPractice(play){
  const s=state.session;if(!s)return;finished=false;show('practice-screen');$('list-name-practice').textContent=s.listName;$('round-text').textContent='Round '+s.round;

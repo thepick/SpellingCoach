@@ -724,7 +724,7 @@ export class VocabularyService {
   }
 
   async savePackPrompt(pack, prompt) {
-    requireInput(typeof prompt.text === 'string' && prompt.text.length > 0 && prompt.text.length <= 300,'Audio text must contain 1-300 characters.');
+    requireInput(typeof prompt.text === 'string' && prompt.text.length > 0 && prompt.text.length <= (prompt.skill === 'spelling' ? 600 : 300),'Audio text is too long.');
     const args = [pack.id, pack.version, prompt.key];
     if (this.one('SELECT prompt FROM pack_audio WHERE pack = ? AND version = ? AND prompt = ?', ...args)) return;
     const id = JSON.stringify(args);

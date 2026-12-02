@@ -1,3 +1,4 @@
+const LearningSpelling = typeof module === 'object' && module.exports ? require('./spelling.js') : Spelling;
 const Learning = (() => {
   const DAY = 86400000;
   const MAX_PRACTICE_ATTEMPTS = 8;
@@ -132,7 +133,7 @@ const Learning = (() => {
       acceptedSpellings: record.vocabulary?.acceptedSpellings || [],
       senseId: record.vocabulary?.senseId || ''
     };
-    if (task.skill === 'spelling') return [{...common, type: 'dictation', id: 'dictation', prompt: 'Listen and type the word.', answer: word}];
+    if (task.skill === 'spelling') return [{...common, type: 'dictation', id: 'dictation', prompt: 'Listen and type the word.', answer: word, spoken:LearningSpelling.text(record)}];
     const safeWords = [word, ...common.acceptedSpellings];
     const definition = hideAnswer(vocabulary.definition, safeWords);
     const context = (vocabulary.examples || []).map(example => hideAnswer(example, safeWords)).filter(Boolean);
@@ -229,7 +230,7 @@ const Learning = (() => {
   }
 
   function practiceAudioPrompts(record, index) {
-    return [{key:index + '-s', skill:'spelling', text:record.word}, ...phasedPrompts(record, index)
+    return [{key:index + '-s', skill:'spelling', text:LearningSpelling.text(record)}, ...phasedPrompts(record, index)
       .map((question, prompt) => ({key:index + '-v' + prompt, skill:'vocabulary', text:audio(question)})),
       ...(record.vocabulary?.examples || []).map((text, example) => ({key:index + '-e' + example, skill:'study', text}))];
   }
@@ -403,7 +404,7 @@ const Learning = (() => {
   function audio(target, {choices = false} = {}) {
     const question = target.questions ? current(target) : target;
     if (!question || target.questions && !target.settings.audioReplay) return '';
-    if (question.type === 'dictation') return question.answer;
+    if (question.type === 'dictation') return question.spoken || question.answer;
     const spoken = (question.type === 'meaning-choice' ? question.prompt
       : hideAnswer(question.prompt, [question.answer, ...(question.acceptedSpellings || [])]))
       .replace(/_{2,}/g, 'blank');
@@ -703,7 +704,7 @@ const Learning = (() => {
     }), order);
   }
 
-  return {createSession, current, evaluate, audio, hint, lastHint, submit, skip, correct, advance, finish, resume, upgradePractice, sessionOK, report, mastery, practiceMastered, practiceWordProgress, practiceStage, practiceAudioPrompts, flashcards};
+  return {spellingText:LearningSpelling.text, createSession, current, evaluate, audio, hint, lastHint, submit, skip, correct, advance, finish, resume, upgradePractice, sessionOK, report, mastery, practiceMastered, practiceWordProgress, practiceStage, practiceAudioPrompts, flashcards};
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Learning;

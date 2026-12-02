@@ -448,8 +448,8 @@ details > summary { cursor: pointer; }
  </section>
  <section class="workspace-section stack" aria-label="Generate sentences and audio"><h2>Sentences and audio</h2><p id="workspace-settings-summary" class="hint"></p><p class="hint">One button creates missing examples, fill-in-the-blank sentences, and their audio at this set's reading grade. Existing wording and recordings are kept. Review the results below before sharing.</p><div id="workspace-generation-slot"></div></section>
  <div id="workspace-mode-slot" class="workspace-section"></div>
- <details id="workspace-vocabulary" class="workspace-section"><summary>Vocabulary <span id="workspace-vocabulary-summary" class="hint">Optional</span></summary><div class="workspace-vocabulary-body stack">
-  <div class="actions"><button id="workspace-edit-vocabulary" type="button" class="secondary">Edit vocabulary</button></div>
+ <details id="workspace-vocabulary" class="workspace-section"><summary>Sentences & pronunciation <span id="workspace-vocabulary-summary" class="hint">Optional</span></summary><div class="workspace-vocabulary-body stack">
+  <div class="actions"><button id="workspace-prepare-spelling" type="button" class="secondary">Prepare spelling sentences</button><button id="workspace-edit-vocabulary" type="button" class="secondary">Edit vocabulary</button></div>
   <details><summary>Image display</summary><div class="stack"><p id="images-storage-usage" class="hint" role="status"></p><label for="images-display">Show images in</label><select id="images-display"><option value="practice">Study and vocabulary practice</option><option value="study">Study only</option><option value="hidden">Hide images</option></select><label class="checkline"><input id="images-tests" type="checkbox"> Also allow images in formal vocabulary tests</label><p class="hint">Images stay hidden during spelling. Save privately, then update the student link to share changes.</p></div></details><div id="workspace-generated-list" class="stack" aria-label="Generated vocabulary and recordings"></div>
   <div id="workspace-review" hidden aria-label="Vocabulary review"></div>
  </div></details>
@@ -479,7 +479,7 @@ details > summary { cursor: pointer; }
    <div><label for="speech-rate">Local playback speed <span id="rate-label">0.85</span></label><input id="speech-rate" aria-describedby="device-rate-help" type="range" min="0.5" max="1.2" step="0.05"><div id="device-rate-help" class="hint">Changes device speech and recordings saved on this device, including local Paul clips. Use Listen slowly for shared recordings.</div></div>
   </div><div class="actions"><button id="preview-voice" class="ghost small">Preview device voice</button></div></div><div class="actions"><a id="offline-download" href="WordLab%20v0.2.0.html" download>Download offline app</a></div>
  </details>
- <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build 5002a35ca635</span></div><button id="done-tools">Close</button></div>
+ <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build e1ec48d908ad</span></div><button id="done-tools">Close</button></div>
 </div></dialog><dialog id="create-list-dialog" class="tools-dialog create-list-dialog" aria-labelledby="create-list-title"><form id="create-list-form" class="tools-panel create-list-form"><div class="tools-heading"><h1 id="create-list-title">Create a word list</h1><p id="create-list-intro" class="subhead">Give your list a name, then add or import the words to practice.</p></div><div class="stack"><div><label for="create-list-name">Name</label><input id="create-list-name" type="text" maxlength="80" autocomplete="off" placeholder="For example, Week 3 spelling" required autofocus></div><div id="create-list-grade-field"><label for="create-list-grade">Grade preset for this new set</label><select id="create-list-grade"><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5" selected>Grade 5</option><option value="6">Grade 6</option><option value="7">Grade 7</option><option value="8">Grade 8</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select><p class="hint">Copies your grade defaults into this set. You can adjust them in Prepare &amp; share.</p></div><div><label for="create-list-words">Words or phrases</label><textarea id="create-list-words" spellcheck="false" placeholder="because&#10;different&#10;important" aria-describedby="create-list-help" required></textarea><div id="create-list-help" class="hint">Enter up to 200 words or phrases, one per line. Repeated words are removed.</div></div></div><div class="actions"><button id="create-import-terms" type="button" class="secondary">Import terms, definitions, and images</button><button id="import-csv" type="button" class="secondary">Import words only (CSV)</button><button id="split-list" type="button" class="secondary" hidden>Split into lists</button><details><summary>Export words</summary><button id="copy-list" type="button" class="ghost">Copy as CSV</button></details></div><p class="hint">CSV: words on separate lines or separated by commas. No headings needed.</p><input id="csv-file" type="file" accept=".csv,text/csv" hidden><div id="list-editor-status" class="status" role="status" aria-live="polite"></div><div class="row between"><button id="cancel-create-list" type="button" class="ghost">Cancel</button><button id="save-list-draft" type="submit">Create this list</button></div></form></dialog>
 <section id="practice-screen" class="screen practice panel" hidden><div class="practice-head"><div><div id="list-name-practice" class="hint"></div><h1>Listen, then spell</h1></div><button id="pause-button" class="ghost">Pause practice <span class="kbd">Esc</span></button></div><div id="spelling-mastery" class="mastery-meter"><div class="mastery-meta"><span class="mastery-label">Progress toward mastery</span><span class="mastery-percent"></span></div><div id="mastery-progress" class="progressline" role="progressbar" aria-label="Progress toward mastery" aria-valuemax="100" aria-valuemin="0" aria-valuenow="0"><div id="progress-fill" class="progressfill"></div></div><div class="mastery-foot"><span id="progress-text" class="mastery-count" aria-live="polite"></span><span id="round-text"></span></div><p class="hint">Two correct spellings in a row to master each word.</p></div><div id="tiles" class="tiles" aria-label="Word progress"></div>
 <div class="prompt"><div class="actions" style="justify-content:center"><button id="replay-button" class="secondary">Replay word <span class="kbd">R</span></button><button id="slow-replay" class="ghost">Replay slowly <span class="kbd">S</span></button></div><div id="definition" class="definition"></div><form id="answer-form"><div id="spelling-correction" class="correction" hidden><span>Correct answer</span><strong></strong><span>Type it to continue.</span><p class="correction-detail" hidden></p></div><label class="sr" for="answer-input">Type the word you hear</label><input id="answer-input" class="word-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"><div class="hint">Type the word and press Enter to submit your answer.</div><div class="actions" style="justify-content:center;margin-top:10px"><button id="dont-know" type="button" class="ghost">I’m not sure</button><button id="submit-answer" type="submit">Submit answer</button></div></form></div><div id="feedback" class="feedback" aria-live="polite"></div></section>
@@ -2992,7 +2992,45 @@ const MediaModel = (() => {
 })();
 if (typeof module === 'object' && module.exports) module.exports = MediaModel;
 
+const Spelling = (() => {
+ const normalize = value => String(value ?? '').normalize('NFC').trim().replace(/[’‘]/g,"'");
+ const targetPattern = word => new RegExp('(^|[^\\p{L}\\p{M}\\p{N}])(' + normalize(word).replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + ')(?=$|[^\\p{L}\\p{M}\\p{N}])','giu');
+ const contains = (sentence,word) => targetPattern(word).test(normalize(sentence));
+ const stop = text => /[.!?,;:]$/.test(text) ? text : text + '.';
+
+ function text(record) {
+  if (!record.spelling) return record.word;
+  const {sentence,pronunciation} = record.spelling;
+  const spoken = pronunciation || record.word;
+  const context = pronunciation ? normalize(sentence).replace(targetPattern(record.word),(_,before)=>before+pronunciation) : sentence;
+  return [stop(spoken),stop(context),stop(spoken)].join(' ');
+ }
+
+ function validate(value,word) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key=>!['sentence','pronunciation'].includes(key))) throw Error('Invalid spelling audio settings.');
+  const plain = (input,max,label,empty=false) => {
+   if(typeof input!=='string' || (!empty && !input.trim()) || input.length>max || /[<>\x00-\x1F\x7F\u202A-\u202E\u2066-\u2069]/u.test(input)) throw Error(label+' must be plain text, up to '+max+' characters.');
+   return normalize(input);
+  };
+  const sentence=plain(value.sentence,300,'Spelling sentence');
+  const pronunciation=plain(value.pronunciation ?? '',80,'Pronunciation wording',true);
+  if(!contains(sentence,word))throw Error('The spelling sentence must include the exact target word.');
+  if(/^\/.*\/$/u.test(pronunciation))throw Error('Use pronunciation wording, such as dee-moat, rather than IPA between slashes.');
+  const result={sentence,pronunciation};
+  if(text({word,spelling:result}).length>600)throw Error('Shorten the spelling sentence or pronunciation wording to fit 600 spoken characters.');
+  return result;
+ }
+
+ function suggestion(record) {
+  return record.spelling?.sentence || record.vocabulary?.examples?.find(sentence=>contains(sentence,record.word)) ||
+   record.vocabulary?.clozeQuestions?.map(q=>q.sentence.replace('_____',record.word)).find(sentence=>contains(sentence,record.word)) || '';
+ }
+ return {text,validate,suggestion};
+})();
+if(typeof module==='object' && module.exports)module.exports=Spelling;
+
 const VocabularyMedia = typeof module === 'object' && module.exports ? require('./media-model.js') : MediaModel;
+const VocabularySpelling = typeof module === 'object' && module.exports ? require('./spelling.js') : Spelling;
 const Vocabulary = (() => {
   const MAX_WORDS = 200;
   const MAX_WORD_LENGTH = 80;
@@ -3149,11 +3187,11 @@ const Vocabulary = (() => {
     const rows = boundedArray(value.words, MAX_WORDS * 5, 'Vocabulary pack words');
     const words = new Map();
     for (const item of rows) {
-      keys(item, value.v===2 ? ['id','word','vocabulary','image','promptType'] : ['word','vocabulary'], 'Pack word');
+      keys(item, value.v===2 ? ['id','word','vocabulary','image','promptType','spelling'] : ['word','vocabulary'], 'Pack word');
       const word = displayWord(item.word);
       const vocabulary = item.vocabulary == null ? null : validateRecord(word, item.vocabulary);
       const key = wordKey(word);
-      const entry = { word, vocabulary, ...(item.id !== undefined ? {id:identifier(item.id,'Entry ID')} : {}), ...(item.image ? {image:VocabularyMedia.validate(item.image)} : {}), ...(item.promptType ? {promptType:item.promptType} : {}) };
+      const entry = { word, vocabulary, ...(item.spelling !== undefined ? {spelling:VocabularySpelling.validate(item.spelling,word)} : {}), ...(item.id !== undefined ? {id:identifier(item.id,'Entry ID')} : {}), ...(item.image ? {image:VocabularyMedia.validate(item.image)} : {}), ...(item.promptType ? {promptType:item.promptType} : {}) };
       if (item.promptType !== undefined && !['definition','sentence'].includes(item.promptType)) throw Error('Choose a definition or sentence prompt.');
       if (words.has(key)) {
         if (JSON.stringify({...words.get(key),word:key}) !== JSON.stringify({...entry,word:key})) {
@@ -3318,7 +3356,7 @@ const Vocabulary = (() => {
     throw new Error('Vocabulary storage is unavailable in this browser. Enable browser storage and reopen WordLab.');
   }
 
-  return { MAX_WORDS, MAX_WORD_LENGTH, MAX_PACK_BYTES, normalize, wordKey, normalizeWords, validateRecord, validatePack, legacyRecords, planPackUpdate, openStore };
+  return { spelling:VocabularySpelling, MAX_WORDS, MAX_WORD_LENGTH, MAX_PACK_BYTES, normalize, wordKey, normalizeWords, validateRecord, validatePack, legacyRecords, planPackUpdate, openStore };
 })();
 
 if (typeof module === 'object' && module.exports) module.exports = Vocabulary;
@@ -3780,6 +3818,7 @@ function initMediaUI() {
  for(const id of ['images-display','images-tests'])$(id).onchange=()=>report(async()=>{const list=selectedList();if(!list)return;const rows=await loadVocabulary(list);await saveVocabulary(list,rows,{media:{display:$('images-display').value,tests:$('images-tests').checked},packVersion:(list.packVersion || 1)+1});await refreshSetWorkspace();});
 }
 
+const LearningSpelling = typeof module === 'object' && module.exports ? require('./spelling.js') : Spelling;
 const Learning = (() => {
   const DAY = 86400000;
   const MAX_PRACTICE_ATTEMPTS = 8;
@@ -3914,7 +3953,7 @@ const Learning = (() => {
       acceptedSpellings: record.vocabulary?.acceptedSpellings || [],
       senseId: record.vocabulary?.senseId || ''
     };
-    if (task.skill === 'spelling') return [{...common, type: 'dictation', id: 'dictation', prompt: 'Listen and type the word.', answer: word}];
+    if (task.skill === 'spelling') return [{...common, type: 'dictation', id: 'dictation', prompt: 'Listen and type the word.', answer: word, spoken:LearningSpelling.text(record)}];
     const safeWords = [word, ...common.acceptedSpellings];
     const definition = hideAnswer(vocabulary.definition, safeWords);
     const context = (vocabulary.examples || []).map(example => hideAnswer(example, safeWords)).filter(Boolean);
@@ -4011,7 +4050,7 @@ const Learning = (() => {
   }
 
   function practiceAudioPrompts(record, index) {
-    return [{key:index + '-s', skill:'spelling', text:record.word}, ...phasedPrompts(record, index)
+    return [{key:index + '-s', skill:'spelling', text:LearningSpelling.text(record)}, ...phasedPrompts(record, index)
       .map((question, prompt) => ({key:index + '-v' + prompt, skill:'vocabulary', text:audio(question)})),
       ...(record.vocabulary?.examples || []).map((text, example) => ({key:index + '-e' + example, skill:'study', text}))];
   }
@@ -4185,7 +4224,7 @@ const Learning = (() => {
   function audio(target, {choices = false} = {}) {
     const question = target.questions ? current(target) : target;
     if (!question || target.questions && !target.settings.audioReplay) return '';
-    if (question.type === 'dictation') return question.answer;
+    if (question.type === 'dictation') return question.spoken || question.answer;
     const spoken = (question.type === 'meaning-choice' ? question.prompt
       : hideAnswer(question.prompt, [question.answer, ...(question.acceptedSpellings || [])]))
       .replace(/_{2,}/g, 'blank');
@@ -4485,7 +4524,7 @@ const Learning = (() => {
     }), order);
   }
 
-  return {createSession, current, evaluate, audio, hint, lastHint, submit, skip, correct, advance, finish, resume, upgradePractice, sessionOK, report, mastery, practiceMastered, practiceWordProgress, practiceStage, practiceAudioPrompts, flashcards};
+  return {spellingText:LearningSpelling.text, createSession, current, evaluate, audio, hint, lastHint, submit, skip, correct, advance, finish, resume, upgradePractice, sessionOK, report, mastery, practiceMastered, practiceWordProgress, practiceStage, practiceAudioPrompts, flashcards};
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Learning;
@@ -5031,7 +5070,7 @@ function playQuestion(initial, slow) {
  const rate = slow ? state.settings.rate * .65 : state.settings.rate;
  const owner = entry.dueLists?.[wordKey(question.word)] || entry.listId;
  const fallback = question.type === 'dictation' ?
-  () => dictate(owner, message, session.records[question.recordIndex]?.vocabulary, rate, failed, ready) :
+  () => dictate(owner, question.word, session.records[question.recordIndex]?.vocabulary, rate, failed, ready, message) :
   () => speak(message, rate, failed, ready);
  const clip = sharedAudioPath(owner, question.word, question.type, Learning.audio(question));
  if (clip) playPublishedRecording(clip, slow, failed, ready);
@@ -5410,7 +5449,7 @@ function renderStudy() {
 }
 
 function outputPack(list, records) {
- return Vocabulary.validatePack({kind: 'spellingcoach-pack', v: list.media || records.some(r=>r.image || r.id || r.promptType) ? 2 : 1, ...(list.media ? {media:list.media} : {}),
+ return Vocabulary.validatePack({kind: 'spellingcoach-pack', v: list.media || records.some(r=>r.image || r.id || r.promptType || r.spelling) ? 2 : 1, ...(list.media ? {media:list.media} : {}),
   id: Dictation.canonicalPackId(list.packId) || list.id, version: list.packVersion || 1, name: list.name, words: records});
 }
 
@@ -6157,14 +6196,15 @@ async function playRecording(recording, rate, request, onStart, onError) {
 function sharedAudioPath(listId, word, type, spoken) {
  const review = sharedReview;
  if (!review || findPackList(review.pack.id, review.origin)?.id !== listId) return null;
- const bundled = review.origin === location.origin && Dictation.publishedClip(review.pack, word, type, spoken);
+ const contextual=type==='dictation' && review.pack.words?.some(row=>row.word===word && row.spelling);
+ const bundled = !contextual && review.origin === location.origin && Dictation.publishedClip(review.pack, word, type, spoken);
  if (bundled) return bundled;
  if (!review.audio?.size) return null;
  const index = review.pack.words.findIndex(row => row.word === word);
  if (index < 0) return null;
  const skill = type === 'dictation' ? 'spelling' : type === 'study' ? 'study' : 'vocabulary';
  const prompt = Learning.practiceAudioPrompts(review.pack.words[index], index)
-  .find(item => item.skill === skill && item.text === spoken && review.audio.has(item.key));
+  .find(item => item.skill === skill && (type === 'dictation' || item.text === spoken) && review.audio.has(item.key));
  return prompt ? review.origin + '/api/packs/' + encodeURIComponent(review.pack.id) + '/audio/' + review.pack.version + '/' + prompt.key : null;
 }
 
@@ -6205,23 +6245,25 @@ async function playPublishedRecording(path, slow, onError, onStart) {
  }
 }
 
-async function dictate(listId, word, vocabulary, rate, onError, onStart) {
+async function dictate(listId, word, vocabulary, rate, onError, onStart, spoken = word) {
  stopRecording();
  const request = dictationRequest;
- const recording = await readRecording(listId, word, vocabulary);
+ const recording = spoken === word ? await readRecording(listId, word, vocabulary) : null;
  if (request !== dictationRequest) return;
  if (recording) {
-  try { await playRecording(recording, rate, request, onStart, () => speak(word, rate, onError, onStart)); return; }
+  try { await playRecording(recording, rate, request, onStart, () => speak(spoken, rate, onError, onStart)); return; }
   catch (error) {
    if (request !== dictationRequest) return;
    stopRecording();
   }
  }
- speak(word, rate, onError, onStart);
+ speak(spoken, rate, onError, onStart);
 }
 
 async function playStudyRecordings(card, example) {
- const spoken = example || card.word, study = studyState;
+ const study = studyState;
+ const record=study.rows?.find(row=>row.word===card.word);
+ const spoken = example || (record ? Learning.spellingText(record) : card.word);
  const reverseHidden = $('study-reverse').checked && !study.revealed && !example;
  const clip = !reverseHidden && sharedAudioPath(study.list.id,card.word,example ? 'study' : 'dictation',spoken);
  const failed = () => {
@@ -6233,7 +6275,7 @@ async function playStudyRecordings(card, example) {
  if ($('study-audio-status')) $('study-audio-status').textContent = '';
  if (clip) await playPublishedRecording(clip,false,failed);
  else if (sharedReview?.preparedAudio) failed();
- else speak(example || (study.revealed ? card.audio : card.frontAudio),undefined,failed);
+ else speak(example || (study.revealed ? spoken : $('study-reverse').checked ? card.frontAudio : spoken),undefined,failed);
 }
 
 function editorRecordingTarget() {
@@ -6514,7 +6556,7 @@ function renderTeacherView(view) {
 }
 
 function workspaceSavePending() {
- return !!workspaceEdit && workspaceEdit.list===sharing.list && (workspaceEdit.pending || !!workspaceEdit.error);
+ return hasSpellingDrafts(sharing.list) || !!workspaceEdit && workspaceEdit.list===sharing.list && (workspaceEdit.pending || !!workspaceEdit.error);
 }
 function currentStudentLink() {
  return !workspaceSavePending() && !!ai.published && ai.publishedListId===sharing.list?.id &&
@@ -6539,8 +6581,8 @@ function renderSetWorkspace() {
  $('workspace-words-summary').textContent='· '+list.words.length+' words';
  $('workspace-vocabulary-summary').textContent=allApproved ? 'All '+approved+' words approved' :
   approved+' approved · '+(vocabulary.length-approved)+' to review · '+(list.words.length-vocabulary.length)+' missing';
- const sentenceGaps=rows.filter(needsSentences).length;
- if(sentenceGaps)$('workspace-vocabulary-summary').textContent+=' - '+sentenceGaps+' need sentences';
+ const sentenceGaps=rows.filter(row=>!row.spelling).length;
+ if(sentenceGaps)$('workspace-vocabulary-summary').textContent+=' - '+sentenceGaps+' need spelling sentences';
  const settings=GenerationSettings.validate(list.generationSettings) || GenerationSettings.defaults();
  $('workspace-settings-summary').textContent='Grade '+settings.readingLevel+' · '+settings.practiceSentences+
   ' practice '+(settings.practiceSentences===1?'sentence':'sentences')+' · '+settings.exampleSentences+
@@ -6582,11 +6624,72 @@ function renderSetWorkspace() {
  renderWorkspaceVocabulary();
 }
 
+const spellingDrafts = new Map();
+let spellingDraftOwner = null;
+function hasSpellingDrafts(list){return !!list && spellingDrafts.size>0 && spellingDraftOwner===state && [...spellingDrafts.keys()].some(key=>JSON.parse(key)[0]===list.id);}
+async function prepareSpellingSentences() {
+ const list=selectedList(),owner=state,token=ai.token;
+ if(!list || workspaceSavePending())return;
+ const revision=vocabularyRevision(list),records=await loadVocabulary(list);
+ if(state!==owner || ai.token!==token || selectedList()!==list || !sameVocabularyRevision(list,revision))throw Error('The set changed while spelling sentences were loading. Reopen it before preparing audio.');
+ const updated=records.map(row=>row.spelling || !Vocabulary.spelling.suggestion(row) ? row :
+  {...row,spelling:Vocabulary.spelling.validate({sentence:Vocabulary.spelling.suggestion(row),pronunciation:''},row.word)});
+ if(state!==owner || ai.token!==token || selectedList()!==list)return;
+ if(JSON.stringify(records)!==JSON.stringify(updated))await saveVocabulary(list,updated,{packVersion:(list.packVersion || 1)+1});
+ if(state!==owner || ai.token!==token || selectedList()!==list)return;
+ await refreshSetWorkspace();
+ if(updated.some(row=>!row.spelling)) {
+  if(!ai.config.generationEnabled)throw Error('Some words need a spelling sentence. Enter sentences in Spelling audio & pronunciation, or connect vocabulary generation in API keys.');
+  await $('ai-generate').onclick();
+ }else teacherStatus('Spelling sentences saved privately. Listen to the prepared recordings, then update the student link.');
+}
+
+function spellingAudioControls(row,list) {
+ const form=document.createElement('form');form.className='stack spelling-audio-editor';
+ const sentence=document.createElement('textarea'), pronunciation=document.createElement('input');
+ const key=JSON.stringify([list.id,row.word]);
+ const draft=spellingDrafts.get(key);
+ sentence.value=draft?.sentence ?? Vocabulary.spelling.suggestion(row);sentence.maxLength=300;sentence.rows=2;sentence.required=true;
+ pronunciation.value=draft?.pronunciation ?? row.spelling?.pronunciation ?? '';pronunciation.maxLength=80;
+ for(const [labelText,input] of [['Spelling sentence (spoken, hidden from students)',sentence],['Pronunciation wording (optional; audio only)',pronunciation]]) {
+  const label=document.createElement('label');label.textContent=labelText;label.append(input);form.append(label);
+ }
+ pronunciation.placeholder='For example: dee-moat or demote,';
+ const help=document.createElement('p');help.className='hint';help.textContent='Keep the correct spelling in the sentence. Pronunciation wording changes speech only. Use ordinary spelling or punctuation, not IPA. Save, then Listen to check the result. No sentence yet? Enter one here or use Generate vocabulary sentences.';
+ const result=document.createElement('p');result.setAttribute('role','status');
+ const saveAudio=document.createElement('button');saveAudio.type='submit';saveAudio.className='secondary';saveAudio.textContent='Save spelling audio';
+ const discard=document.createElement('button');discard.type='button';discard.className='ghost';discard.textContent='Discard changes';
+ discard.onclick=()=>{sentence.value=Vocabulary.spelling.suggestion(row);pronunciation.value=row.spelling?.pronunciation || '';showPrompt();spellingDrafts.delete(key);workspaceVocabularySnapshot=null;renderWorkspaceVocabulary();renderSharing();};
+ const preview=document.createElement('p');preview.className='hint';
+ function showPrompt(){
+  try{const spelling=Vocabulary.spelling.validate({sentence:sentence.value,pronunciation:pronunciation.value},row.word);preview.textContent='Will say: '+Learning.spellingText({...row,spelling});}
+  catch(error){preview.textContent=error.message;}
+ }
+ for(const input of [sentence,pronunciation])input.oninput=()=>{spellingDrafts.set(key,{sentence:sentence.value,pronunciation:pronunciation.value});showPrompt();renderSharing();};
+ form.onsubmit=async event=>{
+  event.preventDefault();const owner=state,token=ai.token;saveAudio.disabled=true;
+  try{
+   const spelling=Vocabulary.spelling.validate({sentence:sentence.value,pronunciation:pronunciation.value},row.word);
+   const revision=vocabularyRevision(list),records=await loadVocabulary(list);
+   if(state!==owner || ai.token!==token || selectedList()!==list || !sameVocabularyRevision(list,revision))throw Error('The set changed. Reopen it before saving spelling audio.');
+   const updated=records.map(record=>record.word===row.word?{...record,spelling}:record);
+   await saveVocabulary(list,updated,{packVersion:(list.packVersion || 1)+1});
+   if(state!==owner || ai.token!==token)return;
+   spellingDrafts.delete(key);result.textContent='Saved privately. Recordings are preparing. Update the student link when ready.';
+   await refreshSetWorkspace();
+  }catch(error){result.textContent=error.message;}finally{saveAudio.disabled=false;}
+ };
+ form.append(help,preview,saveAudio,discard,result);showPrompt();
+ const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Spelling audio & pronunciation';details.append(summary,form);return details;
+}
+
 function renderWorkspaceVocabulary() {
  if (editorInline) return; // Keep unsaved fields and focus intact while audio or generation updates arrive.
  const list = sharing.list, rows = sharing.records || [], host = $('workspace-generated-list');
  const snapshot = JSON.stringify([list?.id, list?.updatedAt, rows, list?.audioStatus]);
  const sameWorkspace = workspaceVocabularyOwner === state && workspaceVocabularyList === list;
+ if(spellingDraftOwner!==state){spellingDrafts.clear();spellingDraftOwner=state;}
+ if(sameWorkspace && [...spellingDrafts.keys()].some(key=>JSON.parse(key)[0]===list?.id))return;
  if (sameWorkspace && snapshot === workspaceVocabularySnapshot) return;
  workspaceVocabularySnapshot = snapshot;
  workspaceVocabularyOwner = state; workspaceVocabularyList = list;
@@ -6600,12 +6703,13 @@ function renderWorkspaceVocabulary() {
   card.open = expanded.has(row.word) ? expanded.get(row.word) : true;
   summary.append(document.createTextNode(row.word));
   const status = document.createElement('span');
-  status.textContent = row.vocabulary?.status === 'approved' ? 'Approved' : row.vocabulary ? 'Needs review' : 'Preparing vocabulary';
+  status.textContent = row.vocabulary?.status === 'approved' ? 'Approved' : row.vocabulary ? 'Needs review' : row.spelling ? 'Spelling sentence saved' : 'Needs spelling sentence';
   summary.append(status); card.append(summary);
   const body = document.createElement('div'); body.className = 'generated-word-body stack';
-  const definition = document.createElement('p'); definition.textContent = row.vocabulary?.definition || 'Generated sentences will appear here.';
+  const definition = document.createElement('p'); definition.textContent = row.vocabulary?.definition || row.spelling?.sentence || 'Add a spelling sentence below, or prepare suggestions for the set.';
   body.append(definitionCard(row,definition,{list,context:'teacher'}));
   body.append(imageEditControls(row,list));
+  body.append(spellingAudioControls(row,list));
   for (const prompt of Learning.practiceAudioPrompts(row, index)) {
    const clipRow = document.createElement('div'), text = document.createElement('p'), listen = document.createElement('button');
    clipRow.className = 'generated-clip';
@@ -6975,6 +7079,7 @@ async function applyTeacherDrafts() {
   (!row.vocabulary || job.definitions?.some(entry=>entry.word===row.word && entry.definition===row.vocabulary.definition)) ?
   {...row,vocabulary:completeSentenceDraft(row,lookup.get(wordKey(row.word))),
    ...(row.vocabulary?.contentType==='definition'?{promptType:'sentence'}:{})} : row);
+ for(const [index,row] of records.entries())if(!row.spelling && Vocabulary.spelling.suggestion(row))records[index]={...row,spelling:Vocabulary.spelling.validate({sentence:Vocabulary.spelling.suggestion(row),pronunciation:''},row.word)};
  if (JSON.stringify(records) === JSON.stringify(previous)) { ai.reviewDrafts = job.words.length; refreshTeacher(); return; }
  await saveVocabulary(list,records,{packVersion:(list.packVersion || 0)+1});
  if (ai.token !== token || ai.job !== job) return;
@@ -7287,13 +7392,14 @@ function renderSharing() {
  const lookupProblem=linkLookupProblem();
  const audioReady = !ai.teacher ||
   required.length >= (sharing.list?.words.length || 0) && required.every(clip=>clip.status === 'ready');
- const shareReady = !!info?.ready && !publishing && !lookupProblem && audioReady && !sharing.list?.remoteConflict && !workspaceSavePending();
+ const sentenceReady=mode==='vocabulary' || !!sharing.records?.every(row=>row.spelling);
+ const shareReady = !!info?.ready && sentenceReady && !publishing && !lookupProblem && audioReady && !sharing.list?.remoteConflict && !workspaceSavePending();
  const needsReview = !!info && mode !== 'spelling' && !info.ready;
  const existingLink=!!ai.published && ai.publishedListId===sharing.list?.id;
  const hasLink = !lookupProblem && currentStudentLink();
  const legacyRules=existingLink && (typeof ai.publishedRetype!=='boolean' || typeof ai.publishedVariants!=='boolean');
- $('ai-publish-readiness').textContent = sharing.list?.remoteConflict ? 'This set has a version conflict. Export a backup, then use Tools → Recover saved sets. Your published link is unchanged.' : workspaceSavePending() ? 'Finish saving valid words before preparing or sharing this set.' : lookupProblem || (!sharing.list ? 'Create or select a set first.' :
-  !info ? 'Checking which words are ready…' : info.ready && !audioReady ?
+ $('ai-publish-readiness').textContent = sharing.list?.remoteConflict ? 'This set has a version conflict. Export a backup, then use Tools → Recover saved sets. Your published link is unchanged.' : workspaceSavePending() ? 'Save or discard unfinished word and pronunciation edits before sharing this set.' : lookupProblem || (!sharing.list ? 'Create or select a set first.' :
+  !info ? 'Checking which words are ready…' : !sentenceReady ? 'Prepare a spelling sentence for every word before creating or updating this link. Use Prepare spelling sentences, or enter sentences under each word.' : info.ready && !audioReady ?
    (!ai.config.dictationEnabled ? ai.keys?.openrouter ? 'Paul audio is unavailable. Check API keys and retry before creating this student link.' : 'Connect OpenRouter in API keys to prepare paid Paul recordings before creating this student link.' : 'Waiting for recordings. Open Recording details under Words to check progress or retry failed recordings.') : mode === 'spelling' ?
    'Ready to share. Students will spell all ' + info.words.length + ' words.' : drafts.length ?
     'Review and approve the remaining vocabulary drafts before sharing.' : !approved.length ?
@@ -7653,6 +7759,7 @@ function initTeacher() {
   if (entryPage === 'teacher') showTeacherEntry();
   else { state = loadState(); listId = state.lists[0]?.id || ''; renderSetup(); }
  };
+ $('workspace-prepare-spelling').onclick = teacherAction(prepareSpellingSentences);
  $('ai-generate').onclick = teacherAction(async () => {
   if(pendingGeneration || ['ready','processing'].includes(ai.job?.status))return;
   if(workspaceSavePending())throw Error('Finish saving valid words before generating vocabulary.');
@@ -7737,7 +7844,7 @@ function initTeacher() {
   const status = $('ai-publish-status');
   const lookupProblem=linkLookupProblem();
   if(currentStudentLink()) {await $('ai-share').onclick();return;}
-  if(workspaceSavePending()) {status.textContent='Finish saving valid words before sharing.';return;}
+  if(workspaceSavePending()) {status.textContent='Save or discard unfinished word and pronunciation edits before sharing.';return;}
   if(publishing || lookupProblem) {if(lookupProblem)status.textContent=lookupProblem;return;}
   const generation=(ai.linkGeneration || 0)+1;ai.linkGeneration=generation;
   const options=linkPracticeOptions(), {mode,allowHints,retypeOnMiss,allowVariants}=options;
@@ -7753,6 +7860,7 @@ function initTeacher() {
    if (list.updatedAt !== stamp || ai.token !== token || state!==owner || selectedList()!==list) throw Error('The set changed while preparing the link. Try again with the current version.');
    if(!linkOptionsMatch(options))throw Error('Student rules changed while preparing the link. Try again with the current choices.');
    const info = SharedReview.sharingContent(records, mode);
+   if(mode!=='vocabulary' && records.some(row=>!row.spelling))throw Error('Prepare a spelling sentence for every word before sharing.');
    if (!info.ready) throw Error('Review the vocabulary before creating a student link, or choose Spelling.');
    const pack = outputPack(list, info.words);
    const cacheSettings = pack.words.some(row => row.vocabulary) ? sharedDraftCacheSettings(reuse) : undefined;
@@ -8251,9 +8359,10 @@ async function start(ws,list,practice={}){
  if(!ws.length||!list)return;
  const records=await loadVocabulary(list).catch(()=>[]);
  if(state.session||state.learningSession)return;
+ const spellingPrompts=dictionary();for(const row of records)spellingPrompts[row.word]=Learning.spellingText(row);
  const meanings=dictionary();for(const {word,vocabulary} of records)if(vocabulary)meanings[word]={senseId:vocabulary.senseId,partOfSpeech:vocabulary.partOfSpeech,definition:vocabulary.definition};const defs=dictionary();for(const w of ws)defs[w]=(list.defs&&list.defs[w])||'';
  const perWord=dictionary();for(const w of ws){const old=state.progress[list.id]?.words?.[w]||{};perWord[w]={streak:0,misses:Number(old.misses)||0,lastSeen:Number(old.lastSeen)||null,initialDone:false,initialCorrect:false,missed:false,mastered:false,retypeMisses:0};}
- state.session={v:1,listId:list.id,listName:list.name,words:[...ws],defs,meanings,startedAt:now(),round:1,roundMembers:[],queue:[],current:'',currentType:'initial',phase:'prompt',perWord,log:[],missed:[],firstCorrect:0,initialCount:0,retypeMisses:0,...(typeof practice.retypeOnMiss==='boolean'?{retypeOnMiss:practice.retypeOnMiss}:{})};
+ state.session={v:1,listId:list.id,listName:list.name,words:[...ws],defs,meanings,spellingPrompts,startedAt:now(),round:1,roundMembers:[],queue:[],current:'',currentType:'initial',phase:'prompt',perWord,log:[],missed:[],firstCorrect:0,initialCount:0,retypeMisses:0,...(typeof practice.retypeOnMiss==='boolean'?{retypeOnMiss:practice.retypeOnMiss}:{})};
  buildRound(state.session);next(state.session);save();renderPractice(true);
 }
 function submit(s,text){
@@ -8316,7 +8425,7 @@ function setSpellingAnswerEnabled(enabled){
 }
 function playPracticeRecording(rate, slow = false){
  const s=state.session;if(!s||s.phase==='paused')return;
- const word=s.current, clip=sharedAudioPath(s.listId,word,'dictation',word);
+ const word=s.current, spoken=s.spellingPrompts?.[word] || word, clip=sharedAudioPath(s.listId,word,'dictation',spoken);
  const currentPrompt=()=>state.session===s&&s.phase==='prompt'&&s.current===word&&!$('practice-screen').hidden;
  const failed=(message='Audio is unavailable for this word. Try Replay word. If it still won’t play, pause or end the session.')=>{
   if(currentPrompt())feedback(message,'bad');
@@ -8329,7 +8438,7 @@ function playPracticeRecording(rate, slow = false){
  };
  if(clip)playPublishedRecording(clip,slow,()=>failed('The recording could not play. Press Replay word to try again.'),ready);
  else if(sharedReview?.preparedAudio)failed('The prepared recording is unavailable. Ask your teacher to prepare it before practicing.');
- else dictate(s.listId,word,s.meanings?.[word],rate,failed,ready);
+ else dictate(s.listId,word,s.meanings?.[word],rate,failed,ready,spoken);
 }
 function renderPractice(play){
  const s=state.session;if(!s)return;finished=false;show('practice-screen');$('list-name-practice').textContent=s.listName;$('round-text').textContent='Round '+s.round;

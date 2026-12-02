@@ -380,7 +380,7 @@ export class TeacherAccounts {
   }
 
   async speech(identity,prompt,dispatch = () => true) {
-    requireInput(typeof prompt.text === 'string' && prompt.text.length > 0 && prompt.text.length <= 200,'Audio text must contain 1-200 characters. Edit the sentence and try again.');
+    requireInput(typeof prompt.text === 'string' && prompt.text.length > 0 && prompt.text.length <= (prompt.skill === 'spelling' ? 600 : 200),'Audio text is too long. Edit the sentence and try again.');
     if (!this.unchanged(identity)) fail(409,'account_changed','Provider settings changed. Retry the recording.');
     if (!dispatch()) fail(409,'set_changed','The set changed before the recording could start.');
     if (this.s.env.AUDIO_ENABLED !== 'true') fail(503,'generation_offline','Paul audio generation is disabled.');

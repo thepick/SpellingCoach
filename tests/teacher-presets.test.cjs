@@ -180,7 +180,7 @@ test('invalid per-set controls block paid generation instead of silently using o
 test('a new owner student link requires recordings, while contextual cache reuse remains optional',()=>{
  const h=harness();
  h.context.SharedReview={sharingContent:()=>({ready:true,words:[{word:'atom',vocabulary:{status:'approved'}}],approved:['atom'],drafts:[],missing:[]})};
- h.run("ai.teacher.isAdmin=true;ai.config={dictationEnabled:false};state.lists=[{id:'set',words:['atom'],generationSettings:GenerationSettings.defaults(5)}];sharing={list:state.lists[0],records:[{word:'atom'}]};$('shared-mode').value='spelling';renderSharing()");
+ h.run("ai.teacher.isAdmin=true;ai.config={dictationEnabled:false};state.lists=[{id:'set',words:['atom'],generationSettings:GenerationSettings.defaults(5)}];sharing={list:state.lists[0],records:[{word:'atom',spelling:{sentence:'An atom is tiny.',pronunciation:''}}]};$('shared-mode').value='spelling';renderSharing()");
  assert.equal(h.elements.get('ai-publish').disabled,true);
  assert.match(h.elements.get('ai-publish-readiness').textContent,/Connect OpenRouter/);
  h.run("ai.config.dictationEnabled=true;state.lists[0].audioStatus={recordings:[{key:'0-s',status:'ready'}]};state.lists[0].generationSettings.sense='a particular meaning';$('ai-publish-cache').checked=true;renderSharing()");

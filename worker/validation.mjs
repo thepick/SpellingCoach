@@ -1,4 +1,5 @@
 import MediaModel from '../src/media-model.js';
+import Spelling from '../src/spelling.js';
 export const MAX_WORDS = 200;
 export const MAX_WORD_LENGTH = 80;
 export const DIALECTS = ['original', 'american', 'british', 'canadian'];
@@ -101,7 +102,7 @@ const fields = ['senseId', 'partOfSpeech', 'definition', 'examples', 'clozeQuest
 const providerFields = ['word', 'partOfSpeech', 'definition', 'examples', 'clozeQuestions', 'meaningDistractors', 'acceptedSpellings'];
 
 function recordIsValid(entry, approvedOnly) {
-  if (!shape(entry, ['id', 'word', 'vocabulary', 'image', 'promptType']) || (entry.id !== undefined && !shortId(entry.id))
+  if (!shape(entry, ['id', 'word', 'vocabulary', 'image', 'promptType', 'spelling']) || (entry.id !== undefined && !shortId(entry.id))
     || !displayWord(entry.word)) return false;
   const { vocabulary: v, word } = entry;
   if (!shape(v, fields) || (v.contentType !== undefined && v.contentType !== 'definition') || !shortId(v.senseId)
@@ -214,7 +215,8 @@ export function validatePack(pack, { allowSpellingOnly = false, allowDraft = fal
     && pack.kind === 'spellingcoach-pack' && [1,2].includes(pack.v) && shortId(pack.id) && safeContent(pack.name, 120)
     && integer(pack.version, 1, Number.MAX_SAFE_INTEGER) && list(pack.words, MAX_WORDS) && pack.words.length > 0, 'Invalid vocabulary pack.');
   for (const entry of pack.words) {
-    requireInput(shape(entry, pack.v===2 ? ['id','word','vocabulary','image','promptType'] : ['word','vocabulary']) && displayWord(entry.word) && Object.hasOwn(entry, 'vocabulary'), 'Invalid vocabulary pack word.');
+    requireInput(shape(entry, pack.v===2 ? ['id','word','vocabulary','image','promptType','spelling'] : ['word','vocabulary']) && displayWord(entry.word) && Object.hasOwn(entry, 'vocabulary'), 'Invalid vocabulary pack word.');
+    if(entry.spelling!==undefined){try{Spelling.validate(entry.spelling,entry.word);}catch(e){requireInput(false,e.message);}}
     if(entry.id!==undefined)requireInput(shortId(entry.id),'Invalid entry ID.');
     if(entry.promptType!==undefined)requireInput(['definition','sentence'].includes(entry.promptType),'Invalid prompt preference.');
     if(entry.image) {try{MediaModel.validate(entry.image);}catch(e){requireInput(false,e.message);}}

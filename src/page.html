@@ -92,8 +92,8 @@ const themePreference = (() => {
  </section>
  <section class="workspace-section stack" aria-label="Generate sentences and audio"><h2>Sentences and audio</h2><p id="workspace-settings-summary" class="hint"></p><p class="hint">One button creates missing examples, fill-in-the-blank sentences, and their audio at this set's reading grade. Existing wording and recordings are kept. Review the results below before sharing.</p><div id="workspace-generation-slot"></div></section>
  <div id="workspace-mode-slot" class="workspace-section"></div>
- <details id="workspace-vocabulary" class="workspace-section"><summary>Vocabulary <span id="workspace-vocabulary-summary" class="hint">Optional</span></summary><div class="workspace-vocabulary-body stack">
-  <div class="actions"><button id="workspace-edit-vocabulary" type="button" class="secondary">Edit vocabulary</button></div>
+ <details id="workspace-vocabulary" class="workspace-section"><summary>Sentences & pronunciation <span id="workspace-vocabulary-summary" class="hint">Optional</span></summary><div class="workspace-vocabulary-body stack">
+  <div class="actions"><button id="workspace-prepare-spelling" type="button" class="secondary">Prepare spelling sentences</button><button id="workspace-edit-vocabulary" type="button" class="secondary">Edit vocabulary</button></div>
   <details><summary>Image display</summary><div class="stack"><p id="images-storage-usage" class="hint" role="status"></p><label for="images-display">Show images in</label><select id="images-display"><option value="practice">Study and vocabulary practice</option><option value="study">Study only</option><option value="hidden">Hide images</option></select><label class="checkline"><input id="images-tests" type="checkbox"> Also allow images in formal vocabulary tests</label><p class="hint">Images stay hidden during spelling. Save privately, then update the student link to share changes.</p></div></details><div id="workspace-generated-list" class="stack" aria-label="Generated vocabulary and recordings"></div>
   <div id="workspace-review" hidden aria-label="Vocabulary review"></div>
  </div></details>

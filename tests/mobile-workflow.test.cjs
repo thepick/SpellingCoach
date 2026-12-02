@@ -62,7 +62,7 @@ function cards() {
   querySelector(){return get('body');}};}
  const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
  const row=records[0], list={id:'local',packId:'pack',updatedAt:'one',audioStatus:{recordings:Learning.practiceAudioPrompts(row,0).map(p=>({...p,status:'ready'}))}};
- const context=vm.createContext({definitionCard:(row,text)=>text,imageEditControls:()=>element(),Learning,GenerationSettings:require('../src/generation-settings.js'),URL,Blob,Uint8Array,console,$:get,
+ const context=vm.createContext({definitionCard:(row,text)=>text,imageEditControls:()=>element(),Vocabulary:require('../src/vocabulary.js'),Learning,GenerationSettings:require('../src/generation-settings.js'),URL,Blob,Uint8Array,console,$:get,
   document:{body:{dataset:{entry:'teacher'}},createElement:element,createTextNode:text=>({...element('text'),textContent:text})},
   location:{origin:'https://site.test'},entryPage:'teacher',dictationRequest:0,
   stopRecording(){context.dictationRequest++;},selectedList:()=>list,
@@ -72,7 +72,7 @@ function cards() {
  });
  vm.runInContext(fs.readFileSync('src/teacher.js','utf8'),context);
  context.list=list;context.rows=[row];
- vm.runInContext("service=recordedService;ai.token='teacher';ai.role='teacher';sharing={list,records:rows};teacherStatus=()=>{};renderWorkspaceVocabulary()",context);
+ vm.runInContext("renderSharing=()=>{};service=recordedService;ai.token='teacher';ai.role='teacher';sharing={list,records:rows};teacherStatus=()=>{};renderWorkspaceVocabulary()",context);
  return {context,get,calls,list,run:code=>vm.runInContext(code,context)};
 }
 
@@ -90,7 +90,32 @@ test('generated rows show sentences, play prepared audio, and edit the requested
 test('audio refresh preserves collapsed rows and never rebuilds an active editor',()=>{
  const h=cards(),host=h.get('workspace-generated-list'),card=host.children[0];card.open=false;
  h.list.audioStatus.recordings[0].status='pending';h.run('renderWorkspaceVocabulary()');
- assert.equal(host.children[0].open,false);assert.equal(host.children[0].children[1].children[2].children[1].disabled,true);
+ assert.equal(host.children[0].open,false);assert.equal(host.children[0].children[1].children.find(x=>x.className==='generated-clip').children[1].disabled,true);
  const stable=host.children[0];h.context.editorInline=true;h.list.updatedAt='two';h.run('renderWorkspaceVocabulary()');
  assert.equal(host.children[0],stable);
+});
+
+
+test('spelling pronunciation edits survive audio polling and can be discarded',()=>{
+ const h=cards(),host=h.get('workspace-generated-list'),card=host.children[0];
+ const controls=card.children[1].children.find(item=>item.tag==='details');
+ const form=controls.children[1],sentence=form.children[0].children[0];
+ sentence.value='A changed spelling sentence.';sentence.oninput();
+ h.list.audioStatus.recordings[0].status='pending';h.run('renderWorkspaceVocabulary()');
+ assert.equal(host.children[0],card);assert.equal(sentence.value,'A changed spelling sentence.');
+ form.children.find(item=>item.textContent==='Discard changes').onclick();
+ assert.notEqual(host.children[0],card);
+ assert.equal(host.children[0].children[1].children.find(x=>x.className==='generated-clip').children[1].disabled,true);
+});
+
+
+test('discard resets its form even while another row has unsaved spelling changes',()=>{
+ const h=cards(),host=h.get('workspace-generated-list');
+ h.run("rows.push({word:'liquid',vocabulary:null});workspaceVocabularySnapshot=null;renderWorkspaceVocabulary()");
+ const forms=host.children.map(card=>card.children[1].children.find(item=>item.tag==='details').children[1]);
+ const first=forms[0].children[0].children[0],second=forms[1].children[0].children[0];
+ const original=first.value;first.value='Unsaved first sentence.';first.oninput();second.value='Unsaved second sentence.';second.oninput();
+ forms[0].children.find(item=>item.textContent==='Discard changes').onclick();
+ assert.equal(first.value,original);assert.equal(second.value,'Unsaved second sentence.');
+ assert.equal(h.run('spellingDrafts.size'),1);
 });

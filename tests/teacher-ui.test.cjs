@@ -5,7 +5,7 @@ const vm = require('node:vm');
 
 function harness(options={}) {
  const elements = new Map();
- const context = vm.createContext({ensureTeacherImages:async()=>{},renderQuestionImage(){},renderStudyImage(){},resetMediaUI(){},GenerationSettings:require('../src/generation-settings.js'),console, URL, URLSearchParams, setTimeout, clearTimeout,
+ const context = vm.createContext({spellingModel:require('../src/spelling.js'),ensureTeacherImages:async()=>{},renderQuestionImage(){},renderStudyImage(){},resetMediaUI(){},GenerationSettings:require('../src/generation-settings.js'),console, URL, URLSearchParams, setTimeout, clearTimeout,
   localStorage:{setItem(){},getItem(){return null;},removeItem(){}},
   $:id => {if (!elements.has(id)) elements.set(id,{textContent:'',value:'',hidden:false,checked:false}); return elements.get(id);},
   entryPage:options.entryPage || 'teacher', location:options.location || {origin:'https://example.test'},
@@ -123,7 +123,7 @@ test('revision conflicts surface an explicit export and reload recovery',async()
 
 test('automatic draft application preserves approved words and avoids identical revision bumps',async()=>{
  const h=savingHarness();
- h.run(`wordKey=word=>word; Vocabulary={validateRecord:(word,value)=>value}; refreshTeacher=()=>{};
+ h.run(`wordKey=word=>word; Vocabulary={spelling:spellingModel,validateRecord:(word,value)=>value}; refreshTeacher=()=>{};
   list.rows=[{word:'solid',vocabulary:{status:'approved',definition:'Keep this.'}},{word:'liquid',vocabulary:null}];
   ai.listId=list.id;ai.job={words:[{word:'solid',vocabulary:{status:'draft',definition:'Ignore this.'}},{word:'liquid',vocabulary:{status:'draft',definition:'New definition.'}}]};
   saveVocabulary=async(target,rows,metadata)=>{target.rows=rows;Object.assign(target,metadata);savedCount++;};`);
@@ -137,7 +137,7 @@ test('automatic draft application preserves approved words and avoids identical 
 });
 
 test('store handles retain their captured teacher namespace across account changes',async()=>{
- const context=vm.createContext({Vocabulary:{wordKey:word=>word,openStore:async()=>({kind:'indexedDB',get:async key=>key})},
+ const context=vm.createContext({Vocabulary:{spelling:require('../src/spelling.js'),wordKey:word=>word,openStore:async()=>({kind:'indexedDB',get:async key=>key})},
   studentPreview:false,KEY:'spell.teacher:a',structuredClone});
  vm.runInContext(fs.readFileSync('src/coach.js','utf8'),context);
  const old=await vm.runInContext("getStore('indexedDB')",context);
@@ -151,7 +151,7 @@ test('spelling can share after word audio is ready while vocabulary waits for it
  const h=harness();
  h.context.SharedReview={sharingContent:()=>({ready:true,words:[{word:'solid'}],approved:['solid'],drafts:[],missing:[]})};
  h.run(`ai.teacher={id:'teacher-a',isAdmin:false}; ai.token='token'; ai.config={dictationEnabled:true};
-  sharing={list:{id:'local',words:['solid'],audioStatus:{recordings:[{key:'0-s',status:'ready'},{key:'0-e0',status:'pending'}]}},records:[{word:'solid'}]};`);
+  sharing={list:{id:'local',words:['solid'],audioStatus:{recordings:[{key:'0-s',status:'ready'},{key:'0-e0',status:'pending'}]}},records:[{word:'solid',spelling:{sentence:'The solid keeps its shape.',pronunciation:''}}]};`);
  h.elements.set('shared-mode',{value:'spelling'});
  h.run('renderSharing()');
  assert.equal(h.elements.get('ai-publish').disabled,false);
@@ -284,7 +284,7 @@ test('deleting a saved teacher set waits for its pending save and the server del
 
 test('completed recovered jobs apply missing drafts and preserve newer edited drafts',async()=>{
  const h=savingHarness();
- h.run(`wordKey=word=>word;Vocabulary={validateRecord:(word,value)=>value};refreshTeacher=()=>{};applyJob=job=>ai.job=job;
+ h.run(`wordKey=word=>word;Vocabulary={spelling:spellingModel,validateRecord:(word,value)=>value};refreshTeacher=()=>{};applyJob=job=>ai.job=job;
   list.rows=[{word:'solid',vocabulary:{status:'draft',definition:'My newer edit.'}},{word:'liquid',vocabulary:null}];
   service=async()=>({id:'completed',status:'complete',words:[{word:'solid',vocabulary:{status:'draft',definition:'Older AI result.'}},{word:'liquid',vocabulary:{status:'draft',definition:'Recovered result.'}}]});
   saveVocabulary=async(target,rows,metadata)=>{target.rows=rows;Object.assign(target,metadata);savedCount++;};`);
@@ -428,7 +428,7 @@ test('standalone teacher and class sign-ins retain a main-page sign-out control'
 
 test('automatic generation fills only missing rows and preserves newer teacher-written drafts',async()=>{
  const h=savingHarness();
- h.run("wordKey=word=>word;Vocabulary={validateRecord:(word,value)=>value};refreshTeacher=()=>{};list.rows=[{word:'solid',vocabulary:{status:'draft',definition:'Teacher wrote this.'}},{word:'liquid',vocabulary:null}];ai.listId=list.id;ai.job={words:[{word:'solid',vocabulary:{status:'draft',definition:'Generated overwrite.'}},{word:'liquid',vocabulary:{status:'draft',definition:'New generated word.'}}]};saveVocabulary=async(target,rows,metadata)=>{target.rows=rows;Object.assign(target,metadata);savedCount++}");
+ h.run("wordKey=word=>word;Vocabulary={spelling:spellingModel,validateRecord:(word,value)=>value};refreshTeacher=()=>{};list.rows=[{word:'solid',vocabulary:{status:'draft',definition:'Teacher wrote this.'}},{word:'liquid',vocabulary:null}];ai.listId=list.id;ai.job={words:[{word:'solid',vocabulary:{status:'draft',definition:'Generated overwrite.'}},{word:'liquid',vocabulary:{status:'draft',definition:'New generated word.'}}]};saveVocabulary=async(target,rows,metadata)=>{target.rows=rows;Object.assign(target,metadata);savedCount++}");
  await h.run('applyTeacherDrafts()');
  assert.equal(h.run('list.rows[0].vocabulary.definition'),'Teacher wrote this.');
  assert.equal(h.run('list.rows[1].vocabulary.definition'),'New generated word.');

@@ -740,7 +740,7 @@ test('Paul speech rejects JSON and incorrect PCM types/rates without accepting g
   for (const type of ['application/json','audio/mpeg','audio/L16;rate=24000;channels=1','audio/pcm;rate=48000','audio/pcm;channels=2']) {
     await assert.rejects(synthesizeDictation('fake-key','textile',async()=>new Response(new Uint8Array([1,2,3,4]),{headers:{'Content-Type':type}})));
   }
-  await assert.rejects(synthesizeDictation('fake-key','x'.repeat(301),async()=>{throw Error('must not call');}));
+  await assert.rejects(synthesizeDictation('fake-key','x'.repeat(601),async()=>{throw Error('must not call');}));
 });
 
 test('default connection transport preserves the Workers fetch receiver',async () => {
@@ -1190,4 +1190,46 @@ test('a reusable owner pack retains its cache metadata during same-version pract
   assert.equal((await f.call('POST','/admin/publish',{pack,visibility:'private',retypeOnMiss:false})).status,409);
   assert.equal((await f.call('POST','/admin/publish',{pack:{...pack,version:2},visibility:'public',retypeOnMiss:false})).status,200);
   assert.equal(JSON.parse(f.db.prepare('SELECT value FROM packs WHERE id = ?').get(pack.id).value).cacheSettings,undefined);
+});
+
+
+test('contextual spelling audio validates, reuses full prompts and publishes only explicit snapshots',async()=>{
+ const spoken=[];
+ const f=fixture(encryptionEnv,undefined,async(_key,text)=>{spoken.push(text);return audioFixture();}),one=await invited(f);
+ await f.call('PUT','/teacher/keys',{openrouter:'fixture-router-key'},one.token);
+ const pack={...privatePack('spelling-context',['demote']),v:2};
+ pack.words[0].spelling={sentence:'The boss had to demote the worker.',pronunciation:''};
+ const expected='demote. The boss had to demote the worker. demote.';
+ const saved=await f.call('POST','/teacher/sets',{pack,expectedVersion:0},one.token);
+ assert.equal(saved.status,200);assert.equal(saved.data.audioStatus.recordings[0].text,expected);
+ await f.runAudioAlarm();assert.deepEqual(spoken,[expected]);
+ assert.equal((await f.call('POST','/admin/publish',{pack,visibility:'public',mode:'spelling'},one.token)).status,200);
+ const revised=structuredClone(pack);revised.version=2;revised.words[0].spelling.pronunciation='dee-moat';
+ const updated=await f.call('POST','/teacher/sets',{pack:revised,expectedVersion:1},one.token);
+ assert.equal(updated.data.audioStatus.recordings[0].status,'pending');
+ assert.equal((await f.call('GET','/packs/'+pack.id,undefined,'')).data.pack.version,1);
+ await f.runAudioAlarm();assert.equal(spoken[1],'dee-moat. The boss had to dee-moat the worker. dee-moat.');
+ assert.equal((await f.call('POST','/admin/publish',{pack:revised,visibility:'public',mode:'spelling'},one.token)).status,200);
+ const published=(await f.call('GET','/packs/'+pack.id,undefined,'')).data;
+ assert.equal(published.pack.words[0].word,'demote');assert.equal(published.pack.words[0].spelling.pronunciation,'dee-moat');
+ assert.equal((await f.call('GET','/packs/'+pack.id+'/audio/2/0-s',undefined,'')).status,200);
+ const unchanged={...revised,version:3};
+ const reused=await f.call('POST','/teacher/sets',{pack:unchanged,expectedVersion:2},one.token);
+ assert.equal(reused.data.audioStatus.recordings[0].status,'ready');await f.runAudioAlarm();assert.equal(spoken.length,2);
+ for(const spelling of [{sentence:'No target here.',pronunciation:''},{sentence:'Please demote him.',pronunciation:'<bad>'},{sentence:'Please demote him.',pronunciation:'/dɪˈmoʊt/'}]) {
+  const bad={...pack,id:'invalid-spelling',words:[{...pack.words[0],spelling}]};
+  assert.equal((await f.call('POST','/teacher/sets',{pack:bad,expectedVersion:0},one.token)).status,400);
+ }
+});
+
+test('operator published generation accepts validated spelling prompts longer than 300 characters',async()=>{
+ let received;
+ const f=fixture({},undefined,async(_key,text)=>{received=text;return audioFixture();});
+ const pack={...privatePack('long-spelling',['textile']),v:2};
+ pack.words[0].spelling={sentence:'The textile '+ 'is soft and smooth. '.repeat(14),pronunciation:'teks-tile'};
+ const {default:Learning}=await import('../src/learning.js');
+ const expected=Learning.spellingText(pack.words[0]);assert(expected.length>300 && expected.length<=600);
+ const published=await f.call('POST','/admin/publish',{pack,visibility:'public',mode:'spelling'});
+ assert.equal(published.status,200);await f.runAudioAlarm();assert.equal(received,expected);
+ assert.equal((await f.call('GET','/packs/'+pack.id+'/audio/1/0-s',undefined,'')).status,200);
 });

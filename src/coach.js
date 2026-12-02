@@ -291,7 +291,7 @@ function playQuestion(initial, slow) {
  const rate = slow ? state.settings.rate * .65 : state.settings.rate;
  const owner = entry.dueLists?.[wordKey(question.word)] || entry.listId;
  const fallback = question.type === 'dictation' ?
-  () => dictate(owner, message, session.records[question.recordIndex]?.vocabulary, rate, failed, ready) :
+  () => dictate(owner, question.word, session.records[question.recordIndex]?.vocabulary, rate, failed, ready, message) :
   () => speak(message, rate, failed, ready);
  const clip = sharedAudioPath(owner, question.word, question.type, Learning.audio(question));
  if (clip) playPublishedRecording(clip, slow, failed, ready);
@@ -670,7 +670,7 @@ function renderStudy() {
 }
 
 function outputPack(list, records) {
- return Vocabulary.validatePack({kind: 'spellingcoach-pack', v: list.media || records.some(r=>r.image || r.id || r.promptType) ? 2 : 1, ...(list.media ? {media:list.media} : {}),
+ return Vocabulary.validatePack({kind: 'spellingcoach-pack', v: list.media || records.some(r=>r.image || r.id || r.promptType || r.spelling) ? 2 : 1, ...(list.media ? {media:list.media} : {}),
   id: Dictation.canonicalPackId(list.packId) || list.id, version: list.packVersion || 1, name: list.name, words: records});
 }
 

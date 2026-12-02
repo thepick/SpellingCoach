@@ -7,18 +7,18 @@ function harness(){
  const nodes=new Map(), stored=new Map();
  const node=()=>({value:'',checked:false,hidden:false,disabled:false,dataset:{},textContent:'',open:false,
   addEventListener(){},setAttribute(){},replaceChildren(){},append(){},focus(){},querySelector(){return node();},close(){this.open=false;},showModal(){this.open=true;}});
- const context=vm.createContext({GenerationSettings:require('../src/generation-settings.js'),SharedReview:require('../src/shared-review.js'),
+ const context=vm.createContext({spellingModel:require('../src/spelling.js'),GenerationSettings:require('../src/generation-settings.js'),SharedReview:require('../src/shared-review.js'),
   URL,URLSearchParams,console,setTimeout:()=>0,clearTimeout(){},entryPage:'teacher',
   LOCAL_PREVIEW_KEY:'wordlab.local-preview',
   document:{body:{dataset:{entry:'teacher'}}},location:{origin:'https://site.test',href:'https://site.test/',hash:'',pathname:'/'},
   localStorage:{getItem:key=>stored.get(key)||null,setItem:(key,value)=>stored.set(key,value)},
   $:id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);},window:{open(){}},
-  Dictation:{canonicalPackId:id=>id},Vocabulary:{validatePack:pack=>pack,normalizeWords:require('../src/vocabulary.js').normalizeWords},
+  Dictation:{canonicalPackId:id=>id},Vocabulary:{spelling:require('../src/spelling.js'),validatePack:pack=>pack,normalizeWords:require('../src/vocabulary.js').normalizeWords},
   now:()=>String(Date.now()),copy:async()=>false,show(){}});
  vm.runInContext(fs.readFileSync('src/teacher.js','utf8'),context);
  vm.runInContext(`state={settings:{selected:{},retypeOnMiss:true,allowVariants:false},lists:[]};
   let list={id:'local',packId:'pack',packVersion:1,name:'Week',words:['atom'],updatedAt:'same',audioStatus:{recordings:[{key:'0-s',status:'ready'}]}};state.lists=[list];
-  let records=[{word:'atom',vocabulary:null}];selectedList=()=>list;loadVocabulary=async()=>records;outputPack=(list,words)=>({id:'pack',version:list.packVersion,name:list.name,words});
+  let records=[{word:'atom',vocabulary:null,spelling:{sentence:'An atom is tiny.',pronunciation:''}}];selectedList=()=>list;loadVocabulary=async()=>records;outputPack=(list,words)=>({id:'pack',version:list.packVersion,name:list.name,words});
   refreshTeacher=()=>{};watchPracticeAudio=()=>{};autosaveTeacherSet=async()=>{};save=()=>true;newListId=()=> 'ticket';
   ai={root:'https://service.test',token:'token',role:'teacher',teacher:{id:'teacher'},config:{dictationEnabled:true}};
   canLeaveVocabularyEditor=()=>true;closeVocabularyEditor=async()=>{};renderWorkspaceVocabulary=()=>{};
@@ -327,4 +327,21 @@ test('a supplied definition edited while generation runs keeps its existing cont
   saveVocabulary=async()=>{saves++;};`);
  await h.run('applyTeacherDrafts()');
  assert.equal(h.run('saves'),0);assert.equal(h.run('records[0].vocabulary.definition'),'A newer teacher meaning.');
+});
+
+
+test('spelling links require saved sentences but existing links remain copyable',async()=>{
+ const h=harness();h.run("delete records[0].spelling;sharing={list,records};let posts=0;service=async()=>{posts++;return {}};renderSharing()");
+ assert.equal(h.nodes.get('ai-publish').disabled,true);
+ assert.match(h.nodes.get('ai-publish-readiness').textContent,/spelling sentence for every word/);
+ await h.nodes.get('ai-publish').onclick();assert.equal(h.run('posts'),0);
+ assert.match(h.nodes.get('ai-publish-status').textContent,/spelling sentence for every word/);
+ h.run("ai.published='https://service.test/practice/#pack=pack';ai.publishedListId=list.id;ai.publishedMode='spelling';ai.publishedHints=true;ai.publishedRetype=$('shared-retype').checked;ai.publishedVariants=$('shared-variants').checked;ai.publishedUpdatedAt=list.updatedAt;let copies=0;copy=async()=>{copies++;return true};renderSharing()");
+ assert.equal(h.nodes.get('ai-publish').disabled,false);await h.nodes.get('ai-publish').onclick();assert.equal(h.run('copies'),1);
+});
+
+
+test('bulk spelling preparation rejects an edit completed while records were loading',async()=>{
+ const h=harness();h.run("let release,saves=0;vocabularyRevision=list=>({version:list.packVersion});sameVocabularyRevision=(list,revision)=>list.packVersion===revision.version;loadVocabulary=()=>new Promise(resolve=>release=resolve);saveVocabulary=async()=>{saves++};let pending=prepareSpellingSentences();list.packVersion++;release([{word:'atom',vocabulary:{examples:['An atom is tiny.']}}])");
+ await assert.rejects(h.run('pending'),/set changed/);assert.equal(h.run('saves'),0);
 });

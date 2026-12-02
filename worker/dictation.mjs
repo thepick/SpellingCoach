@@ -49,7 +49,7 @@ export function hasSpeechSignal(bytes) {
 }
 
 export async function synthesizeDictation(key, sentence, fetchRequest = fetch) {
-  if (typeof sentence !== 'string' || !sentence.length || sentence.length > 300) throw new ApiError(400,'invalid_input','Audio text must contain 1-300 characters.');
+  if (typeof sentence !== 'string' || !sentence.length || sentence.length > 600) throw new ApiError(400,'invalid_input','Audio text must contain 1-600 characters.');
   let response;
   try {
     response = await fetchRequest('https://openrouter.ai/api/v1/audio/speech',{

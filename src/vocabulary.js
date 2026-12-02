@@ -1,4 +1,5 @@
 const VocabularyMedia = typeof module === 'object' && module.exports ? require('./media-model.js') : MediaModel;
+const VocabularySpelling = typeof module === 'object' && module.exports ? require('./spelling.js') : Spelling;
 const Vocabulary = (() => {
   const MAX_WORDS = 200;
   const MAX_WORD_LENGTH = 80;
@@ -155,11 +156,11 @@ const Vocabulary = (() => {
     const rows = boundedArray(value.words, MAX_WORDS * 5, 'Vocabulary pack words');
     const words = new Map();
     for (const item of rows) {
-      keys(item, value.v===2 ? ['id','word','vocabulary','image','promptType'] : ['word','vocabulary'], 'Pack word');
+      keys(item, value.v===2 ? ['id','word','vocabulary','image','promptType','spelling'] : ['word','vocabulary'], 'Pack word');
       const word = displayWord(item.word);
       const vocabulary = item.vocabulary == null ? null : validateRecord(word, item.vocabulary);
       const key = wordKey(word);
-      const entry = { word, vocabulary, ...(item.id !== undefined ? {id:identifier(item.id,'Entry ID')} : {}), ...(item.image ? {image:VocabularyMedia.validate(item.image)} : {}), ...(item.promptType ? {promptType:item.promptType} : {}) };
+      const entry = { word, vocabulary, ...(item.spelling !== undefined ? {spelling:VocabularySpelling.validate(item.spelling,word)} : {}), ...(item.id !== undefined ? {id:identifier(item.id,'Entry ID')} : {}), ...(item.image ? {image:VocabularyMedia.validate(item.image)} : {}), ...(item.promptType ? {promptType:item.promptType} : {}) };
       if (item.promptType !== undefined && !['definition','sentence'].includes(item.promptType)) throw Error('Choose a definition or sentence prompt.');
       if (words.has(key)) {
         if (JSON.stringify({...words.get(key),word:key}) !== JSON.stringify({...entry,word:key})) {
@@ -324,7 +325,7 @@ const Vocabulary = (() => {
     throw new Error('Vocabulary storage is unavailable in this browser. Enable browser storage and reopen WordLab.');
   }
 
-  return { MAX_WORDS, MAX_WORD_LENGTH, MAX_PACK_BYTES, normalize, wordKey, normalizeWords, validateRecord, validatePack, legacyRecords, planPackUpdate, openStore };
+  return { spelling:VocabularySpelling, MAX_WORDS, MAX_WORD_LENGTH, MAX_PACK_BYTES, normalize, wordKey, normalizeWords, validateRecord, validatePack, legacyRecords, planPackUpdate, openStore };
 })();
 
 if (typeof module === 'object' && module.exports) module.exports = Vocabulary;
