@@ -276,8 +276,9 @@ test('independent recall rotates distinct prompts and spaced review shortens aft
   assert.equal(L.mastery(s.progress, one, next).vocabulary.due, 1);
   const review = L.createSession(one, {mode: 'vocabulary', difficulty: 'advanced', reviewOnly: true, now: next}, s.progress);
   L.submit(review, 'unknown', next);
-  assert.ok(review.progress.wistfully.vocabulary.nextReview > next);
-  assert.ok(review.progress.wistfully.vocabulary.nextReview <= next + (next - initial));
+  assert.equal(review.progress.wistfully.vocabulary.nextReview,next);
+  assert.equal(review.progress.wistfully.vocabulary.needsReview,true);
+  assert.equal(review.progress.wistfully.vocabulary.mastered,false);
   assert.equal(L.mastery(s.progress, [record('wistfully', 'different')], next).vocabulary.mastered, 0);
 });
 

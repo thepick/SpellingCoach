@@ -10,13 +10,13 @@ function answer(s, text = Learning.current(s).answer) {
  assert(Learning.sessionOK(JSON.parse(JSON.stringify(s))));
 }
 
-test('a correct mixed session completes each set-wide stage once and records mastery',()=>{
+test('a correct mixed session confirms spelling and recall twice within each set-wide stage',()=>{
  const s=Learning.createSession(records,options), types=[];
  while(Learning.current(s)) {
   types.push(Learning.current(s).type);answer(s);
  }
- assert.deepEqual(types,['dictation','dictation','dictation','word-bank','word-bank','word-bank','missing-word','missing-word','missing-word']);
- assert.equal(s.results.length,9);assert(Learning.practiceMastered(s));
+ assert.deepEqual(types,['dictation','dictation','dictation','dictation','dictation','dictation','word-bank','word-bank','word-bank','missing-word','missing-word','missing-word','missing-word','missing-word','missing-word']);
+ assert.equal(s.results.length,15);assert(Learning.practiceMastered(s));
  assert.equal(Learning.practiceWordProgress(s).progress,1);
  for(const skill of ['spelling','vocabulary']) assert.equal(Learning.mastery(s.progress,records)[skill].percent,100);
 });
@@ -25,26 +25,27 @@ test('misses and hints retry only the unfinished stage without restarting spelli
  const s=Learning.createSession(records,options);
  answer(s,'wrong');
  while(Learning.current(s).type==='dictation') answer(s);
- assert.equal(s.results.filter(r=>r.question.type==='dictation').length,4);
+ assert.equal(s.results.filter(r=>r.question.type==='dictation').length,7);
  Learning.hint(s);answer(s);
  assert.equal(s.tasks.find(t=>t.skill==='vocabulary').bankPassed,false);
  while(Learning.current(s).type==='word-bank') answer(s);
  answer(s,'wrong');
  while(Learning.current(s)) answer(s);
- assert.equal(s.results.filter(r=>r.question.type==='dictation').length,4);
+ assert.equal(s.results.filter(r=>r.question.type==='dictation').length,7);
  assert.equal(s.results.filter(r=>r.question.type==='word-bank').length,4);
- assert.equal(s.results.filter(r=>r.question.type==='missing-word').length,4);
+ assert.equal(s.results.filter(r=>r.question.type==='missing-word').length,7);
  assert(Learning.practiceMastered(s));
 });
 
-test('resuming an older repeat session keeps its successful spelling and skips the duplicate',()=>{
+test('resuming an older session keeps its first success and requests the second spelling confirmation',()=>{
  let s=Learning.createSession(records.slice(0,1),{mode:'mixed',phasedVocabulary:true});
  answer(s);assert.equal(s.results[0].question.type,'dictation');
  s=JSON.parse(JSON.stringify(s));Learning.upgradePractice(s);
- assert.equal(Learning.current(s).type,'word-bank');
+ assert.equal(Learning.current(s).type,'dictation');
+ assert.equal(s.tasks[0].streak,1);
  assert(Learning.sessionOK(s));
  while(Learning.current(s))answer(s);
- assert.equal(s.results.filter(r=>r.question.type==='dictation').length,1);
+ assert.equal(s.results.filter(r=>r.question.type==='dictation').length,2);
  assert(Learning.practiceMastered(s));
 });
 

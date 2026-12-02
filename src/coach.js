@@ -1364,11 +1364,13 @@ function recordLegacySpelling(listId, word, correct) {
  stats.misses += Number(!correct);
  stats.lastAt = Date.now();
  const intervals = [1, 3, 7, 14, 30];
- if (!stats.mastered && stats.streak >= 2 || stats.mastered && (!correct || stats.nextReview <= stats.lastAt)) {
+ if(!correct && (stats.mastered || stats.needsReview)){stats.mastered=false;stats.needsReview=true;stats.nextReview=stats.lastAt;}
+ if (correct && (!stats.mastered && stats.streak >= 2 || stats.mastered && stats.nextReview <= stats.lastAt)) {
   const previous = intervals.indexOf(stats.interval);
-  stats.interval = intervals[Math.max(0, Math.min(intervals.length - 1, previous + (correct ? 1 : -1)))];
+  stats.interval = stats.needsReview ? intervals[0] : intervals[Math.max(0, Math.min(intervals.length - 1, previous + 1))];
   stats.nextReview = stats.lastAt + stats.interval * 86400000;
   stats.mastered = true;
+  stats.needsReview = false;
  }
  wordProgress.spelling = stats;
 }

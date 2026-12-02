@@ -61,6 +61,13 @@ function addList(name,ws,defs,generationSettings){const l={id:newListId(),name:n
 function clearListLearningData(target,id){delete target.progress[id];delete target.history[id];if(target.learning)delete target.learning[id];if(target.familiar)delete target.familiar[id];if(target.learningHistory)target.learningHistory=target.learningHistory.filter(x=>x.listId!==id);}
 function comparator(s,a,b){const x=s.perWord[a],y=s.perWord[b];return(y.misses-x.misses)||((x.lastSeen||-Infinity)-(y.lastSeen||-Infinity))||(s.words.indexOf(a)-s.words.indexOf(b));}
 function buildRound(s){const left=s.words.filter(w=>!s.perWord[w].mastered).sort((a,b)=>comparator(s,a,b));s.roundMembers=left.slice(0,state.settings.roundSize);s.queue=[...s.roundMembers];}
+function upgradeSpellingPractice(s){
+ if(s.retryPolicy===2 || s.phase==='done')return;
+ s.retryPolicy=2;
+ const phase=s.phase==='paused'?(s.resumePhase || 'prompt'):s.phase;
+ const pending=s.words.filter(word=>s.perWord[word].initialDone && !s.perWord[word].mastered && (word!==s.current || phase!=='prompt'));
+ for(const word of pending){s.queue=s.queue.filter(item=>item!==word);s.queue.splice(Math.min(1,s.queue.length),0,word);}
+}
 function takeNext(s){const previous=s.current;if(s.queue[0]===previous){const other=s.queue.findIndex(w=>w!==previous);if(other>0)[s.queue[0],s.queue[other]]=[s.queue[other],s.queue[0]];else{const alternative=s.words.find(w=>w!==previous&&!s.perWord[w].mastered);if(alternative)s.queue.unshift(alternative);}}s.current=s.queue.shift();s.currentType=s.perWord[s.current].initialDone?'review':'initial';s.phase='prompt';}
 function next(s){
  if(s.queue.length){takeNext(s);return true;}
@@ -74,7 +81,7 @@ async function start(ws,list,practice={}){
  const spellingPrompts=dictionary();for(const row of records)spellingPrompts[row.word]=Learning.spellingText(row);
  const meanings=dictionary();for(const {word,vocabulary} of records)if(vocabulary)meanings[word]={senseId:vocabulary.senseId,partOfSpeech:vocabulary.partOfSpeech,definition:vocabulary.definition};const defs=dictionary();for(const w of ws)defs[w]=(list.defs&&list.defs[w])||'';
  const perWord=dictionary();for(const w of ws){const old=state.progress[list.id]?.words?.[w]||{};perWord[w]={streak:0,misses:Number(old.misses)||0,lastSeen:Number(old.lastSeen)||null,initialDone:false,initialCorrect:false,missed:false,mastered:false,retypeMisses:0};}
- state.session={v:1,listId:list.id,listName:list.name,words:[...ws],defs,meanings,spellingPrompts,startedAt:now(),round:1,roundMembers:[],queue:[],current:'',currentType:'initial',phase:'prompt',perWord,log:[],missed:[],firstCorrect:0,initialCount:0,retypeMisses:0,...(typeof practice.retypeOnMiss==='boolean'?{retypeOnMiss:practice.retypeOnMiss}:{})};
+ state.session={v:1,retryPolicy:2,listId:list.id,listName:list.name,words:[...ws],defs,meanings,spellingPrompts,startedAt:now(),round:1,roundMembers:[],queue:[],current:'',currentType:'initial',phase:'prompt',perWord,log:[],missed:[],firstCorrect:0,initialCount:0,retypeMisses:0,...(typeof practice.retypeOnMiss==='boolean'?{retypeOnMiss:practice.retypeOnMiss}:{})};
  buildRound(state.session);next(state.session);save();renderPractice(true);
 }
 function submit(s,text){
@@ -82,7 +89,8 @@ function submit(s,text){
  s.log.push({type,word:w,typed:String(text),ok,at:now()});if(type==='initial'){p.initialDone=true;s.initialCount++;cp.initialAttempts++;if(ok){s.firstCorrect++;p.initialCorrect=true;cp.initialCorrect++;}}
  cp.lastSeen=Date.now();recordLegacySpelling(s.listId,w,ok);
  if(ok){p.streak++;if(p.streak>=2)p.mastered=true;s.phase='feedback';}
- else{p.streak=0;p.misses++;p.missed=true;cp.misses++;if(!s.missed.includes(w))s.missed.push(w);s.queue.push(w);s.feedbackDiff=diff(text,w);s.phase=(typeof s.retypeOnMiss==='boolean'?s.retypeOnMiss:state.settings.retypeOnMiss)?'retype':'feedback';}
+ else{p.streak=0;p.misses++;p.missed=true;cp.misses++;if(!s.missed.includes(w))s.missed.push(w);s.feedbackDiff=diff(text,w);s.phase=(typeof s.retypeOnMiss==='boolean'?s.retypeOnMiss:state.settings.retypeOnMiss)?'retype':'feedback';}
+ if(!p.mastered){s.queue=s.queue.filter(item=>item!==w);s.queue.splice(Math.min(1,s.queue.length),0,w);}
  save();return{ok,type,typed:String(text),word:w,diff:diff(text,w)};
 }
 function retype(s,text){
@@ -367,7 +375,7 @@ $('pause-button').onclick=()=>{const s=state.session;if(!s)return;clearTimeout(t
 $('resume-practice').onclick=()=>{const s=state.session;if(!s)return;$('pause-overlay').hidden=true;s.phase=s.resumePhase||'prompt';delete s.resumePhase;save();renderPractice(s.phase==='prompt');};
 $('end-session').onclick=()=>{$('pause-overlay').hidden=true;end();};
 $('back-setup').onclick=()=>{$('pause-overlay').hidden=true;backToSetup();};
-function resumeActivity(){const s=state.session;if(state.learningSession){Learning.resume(state.learningSession.session);Learning.upgradePractice(state.learningSession.session);state.learningSession.recorded=false;save();renderLearning(true);return;}if(!s)return;if(s.phase==='done'&&s.summary){showSummary(s.summary);return;}s.phase=s.phase==='paused'?(s.resumePhase||'prompt'):s.phase;delete s.resumePhase;save();renderPractice(s.phase==='prompt');}
+function resumeActivity(){const s=state.session;if(state.learningSession){Learning.resume(state.learningSession.session);Learning.upgradePractice(state.learningSession.session);state.learningSession.recorded=false;save();renderLearning(true);return;}if(!s)return;upgradeSpellingPractice(s);if(s.phase==='done'&&s.summary){showSummary(s.summary);return;}s.phase=s.phase==='paused'?(s.resumePhase||'prompt'):s.phase;delete s.resumePhase;save();renderPractice(s.phase==='prompt');}
 $('resume-button').onclick=resumeActivity;
 $('end-saved-button').onclick=()=>{if(!state.learningSession){end();return;}Learning.finish(state.learningSession.session);finishLearningReport();};
 $('summary-setup').onclick=backToSetup;

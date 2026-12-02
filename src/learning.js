@@ -243,7 +243,7 @@ const Learning = (() => {
 
   function priority(session, task, now) {
     const stats = wordProgress(session.progress, session.records[task.recordIndex])[task.skill];
-    if (stats.mastered && stats.nextReview <= now) return 100;
+    if (stats.needsReview || stats.mastered && stats.nextReview <= now) return 100;
     if (!stats.attempts && !stats.recognitionAttempts) return 80;
     if (stats.mastered) return -20;
     return Math.min(stats.misses, 10) * 3 + Math.min(14, (now - stats.lastAt) / DAY) + 2 - stats.streak;
@@ -255,7 +255,7 @@ const Learning = (() => {
   }
 
   function taskMastered(session, task) {
-    if (session.settings.sequentialPractice) return task.streak >= 1 && (task.skill === 'spelling' || task.bankPassed);
+    if (session.settings.sequentialPractice) return task.streak >= 2 && (task.skill === 'spelling' || task.bankPassed);
     if (session.settings.phasedVocabulary) return task.streak >= 2 && (task.skill === 'spelling' || task.bankPassed);
     const skill = wordProgress(session.progress, session.records[task.recordIndex])[task.skill];
     return skill.mastered && skill.streak >= 2;
@@ -271,12 +271,22 @@ const Learning = (() => {
   }
 
   function upgradePractice(session) {
-    if (session.type !== 'practice' || session.status !== 'active' || session.settings.sequentialPractice) return;
-    Object.assign(session.settings, {phasedVocabulary:true, masteryPractice:true, sequentialPractice:true});
+    if (session.type !== 'practice' || session.status !== 'active' || (session.settings.sequentialPractice && session.settings.retryPolicy === 2)) return;
+    const wasSequential=session.settings.sequentialPractice;
+    Object.assign(session.settings, {phasedVocabulary:true, masteryPractice:true, sequentialPractice:true, retryPolicy:2});
     for (const task of session.tasks) Object.assign(task, {bankPassed:false, streak:0, lastRecall:''});
     for (const result of session.results) recordPhase(session.tasks[result.question.taskId], result);
     session.queue = session.tasks.filter(task => !taskMastered(session, task)).map(task => task.id);
+    for(const task of session.tasks){const stats=progressFor(session.progress,session.records[task.recordIndex])[task.skill];if(stats.mastered && stats.streak<2)spacing(stats,false,Date.now(),session.settings.reviewIntervals);}
     const question = current(session);
+    if(wasSequential && question){
+      const retries=new Set();
+      for(const result of session.results)if(!result.correct || result.hintCount){retries.delete(result.question.taskId);retries.add(result.question.taskId);}
+      if(session.feedback){retries.delete(question.taskId);retries.add(question.taskId);}
+      for(const id of retries)if(session.queue.includes(id)){session.queue=session.queue.filter(item=>item!==id);session.queue.splice(Math.min(1,session.queue.length),0,id);}
+      if(!session.feedback)session.queue=session.queue.filter(id=>id!==question.taskId);
+      return;
+    }
     if (session.feedback) session.queue = session.queue.filter(id => id !== question.taskId || !taskMastered(session, session.tasks[id]));
     else if (question && !session.hintStage) {
       session.questions.pop();
@@ -285,7 +295,7 @@ const Learning = (() => {
     } else if (question) session.queue = session.queue.filter(id => id !== question.taskId);
     for (const task of session.tasks) if (taskMastered(session, task)) {
       const stats = progressFor(session.progress, session.records[task.recordIndex])[task.skill];
-      spacing(stats, true, stats.lastAt, session.settings.reviewIntervals, 1);
+      spacing(stats, true, stats.lastAt, session.settings.reviewIntervals, 2);
     }
   }
 
@@ -304,7 +314,7 @@ const Learning = (() => {
     for (const task of session.tasks) {
       const word = words.get(task.recordIndex) || {mastered:true, credit:0, skills:0};
       const mastered = !pending.has(task.id) && taskMastered(session, task);
-      const required = session.settings.sequentialPractice ? 1 : 2;
+      const required = 2;
       const streak = Math.min(required, Math.max(0, task.streak || 0));
       const credit = session.settings.phasedVocabulary
         ? task.skill === 'spelling' ? streak/required : task.bankPassed ? (1+streak)/(1+required) : 0
@@ -352,6 +362,7 @@ const Learning = (() => {
       choiceOffset: Number.isInteger(options.choiceOffset) && options.choiceOffset >= 0 ? options.choiceOffset : 0,
       reviewIntervals: options.reviewIntervals?.length && options.reviewIntervals.every(days => Number.isFinite(days) && days > 0)
         ? [...options.reviewIntervals] : [1, 3, 7, 14, 30]};
+    if(settings.type === 'practice')settings.retryPolicy=2;
     if (settings.type === 'test') { settings.phasedVocabulary = false; settings.sequentialPractice = false; }
     if (settings.sequentialPractice) settings.phasedVocabulary = true;
     if (settings.phasedVocabulary) settings.masteryPractice = true;
@@ -364,7 +375,7 @@ const Learning = (() => {
       session.records.forEach((record, recordIndex) => {
         if (skill === 'vocabulary' && !vocabularyFor(record, settings.type === 'test')) return;
         const stats = progressFor(session.progress, record)[skill];
-        if (settings.reviewOnly && (!stats.mastered || stats.nextReview > now)) return;
+        if (settings.reviewOnly && ((!stats.mastered && !stats.needsReview) || stats.nextReview > now)) return;
         session.tasks.push({id: session.tasks.length, recordIndex, skill, attempts: 0, successes: 0, consecutiveMisses: 0,
           ...(settings.phasedVocabulary ? {bankPassed:false, streak:0, lastRecall:''} : {})});
       });
@@ -440,6 +451,10 @@ const Learning = (() => {
   }
 
   function spacing(stats, correct, now, intervals, required = 2) {
+    if(!correct){
+      if(stats.mastered || stats.needsReview){stats.needsReview=true;stats.mastered=false;stats.nextReview=now;}
+      return;
+    }
     if (stats.mastered && (stats.nextReview <= now || !correct)) {
       const previous = Math.max(0, intervals.indexOf(stats.interval));
       const index = correct ? Math.min(previous + 1, intervals.length - 1) : Math.max(0, previous - 1);
@@ -447,6 +462,7 @@ const Learning = (() => {
       stats.nextReview = now + stats.interval * DAY;
     } else if (!stats.mastered && stats.streak >= required) {
       stats.mastered = true;
+      stats.needsReview = false;
       stats.interval = intervals[0];
       stats.nextReview = now + stats.interval * DAY;
     }
@@ -460,14 +476,15 @@ const Learning = (() => {
       const skill = stats.spelling;
       if (assisted) {
         skill.assisted++;
-        if (session.settings.phasedVocabulary) skill.streak = 0;
+        skill.streak = 0;
+        if(!correct)spacing(skill,false,at,session.settings.reviewIntervals);
       } else {
         skill.attempts++;
         skill.correct += Number(correct);
         if (!correct) skill.misses++;
         skill.lastAt = at;
         skill.streak = correct ? skill.streak + 1 : 0;
-        spacing(skill, correct, at, session.settings.reviewIntervals, session.settings.sequentialPractice ? 1 : 2);
+        spacing(skill, correct, at, session.settings.reviewIntervals, 2);
       }
       return;
     }
@@ -475,7 +492,8 @@ const Learning = (() => {
     vocabulary.prompts = [...vocabulary.prompts.filter(id => id !== q.promptId), q.promptId].slice(-40);
     vocabulary.lastAt = at;
     if (assisted) vocabulary.assisted += Number(correct);
-    if (session.settings.masteryPractice && (!correct || session.settings.phasedVocabulary && assisted)) vocabulary.streak = 0;
+    if(!correct && (assisted || !isRecall(q)))spacing(vocabulary,false,at,session.settings.reviewIntervals);
+    if (!correct || assisted) vocabulary.streak = 0;
     if ((isChoice(q) || session.settings.phasedVocabulary && isBank(q)) && !assisted) {
       vocabulary.recognitionAttempts++;
       vocabulary.recognition += Number(correct);
@@ -491,7 +509,7 @@ const Learning = (() => {
       } else {
         vocabulary.streak = 0;
       }
-      spacing(vocabulary, correct, at, session.settings.reviewIntervals, session.settings.sequentialPractice ? 1 : 2);
+      spacing(vocabulary, correct, at, session.settings.reviewIntervals, 2);
     }
     if (!correct && !assisted) vocabulary.misses++;
   }
@@ -522,7 +540,7 @@ const Learning = (() => {
     const mastered = session.settings.masteryPractice ? taskMastered(session, task) : skill.mastered;
     const done = session.settings.phasedVocabulary ? mastered : wantsRecognition || wantsAssisted ? task.successes >= 2
       : mastered && result.correct && !result.assisted && (task.skill === 'spelling' || isRecall(question));
-    if (!done && (session.settings.masteryPractice || task.attempts < MAX_PRACTICE_ATTEMPTS) && !session.queue.includes(task.id)) session.queue.push(task.id);
+    if (!done && (session.settings.masteryPractice || task.attempts < MAX_PRACTICE_ATTEMPTS) && !session.queue.includes(task.id)) session.queue.splice(Math.min(1,session.queue.length),0,task.id);
     session.feedback = {correct: result.correct, kind: result.kind, assisted: result.assisted, input: result.input,
       correctionRequired: session.revealed && (!session.settings.phasedVocabulary || !result.correct) ||
         !result.correct && question.type === 'dictation' && session.settings.retypeOnMiss !== false,
@@ -633,7 +651,7 @@ const Learning = (() => {
           .every(field => skill[field] == null || count(skill[field])) &&
         ['nextReview', 'lastAt', 'interval'].every(field => skill[field] == null || moment(skill[field])) &&
         ['senseId', 'lastIndependentPrompt'].every(field => skill[field] == null || string(skill[field])) &&
-        (skill.mastered == null || typeof skill.mastered === 'boolean') && (skill.prompts == null || strings(skill.prompts));
+        (skill.mastered == null || typeof skill.mastered === 'boolean') && (skill.needsReview == null || typeof skill.needsReview === 'boolean') && (skill.prompts == null || strings(skill.prompts));
     }))) return false;
     if (results.length !== index + Number(!!feedback) || results.length > questions.length || !results.every((result, i) =>
       object(result) && result.question?.id === questions[i].id && result.question.answer === questions[i].answer &&
@@ -680,17 +698,19 @@ const Learning = (() => {
     for (const skill of ['spelling', 'vocabulary']) {
       const levels = {new: 0, learning: 0, familiar: 0, mastered: 0, due: 0};
       const words = {new: [], learning: [], familiar: [], mastered: [], due: []};
+      let retained=0;
       for (const record of describe(records)) {
         if (skill === 'vocabulary' && !record.vocabulary?.definition) continue;
         const stats = wordProgress(progress, record)[skill];
-        const stage = stats.mastered ? (stats.nextReview <= now ? 'due' : 'mastered')
+        if(stats.mastered)retained++;
+        const stage = stats.needsReview ? 'due' : stats.mastered ? (stats.nextReview <= now ? 'due' : 'mastered')
           : stats.streak ? 'familiar' : stats.attempts || stats.recognitionAttempts || stats.assisted ? 'learning' : 'new';
         levels[stage]++;
         words[stage].push(record.word);
       }
       const total = Object.values(levels).reduce((sum, count) => sum + count, 0);
       output[skill] = {...levels, total, words,
-        percent: total && total > levels.new ? Math.round((levels.mastered + levels.due) * 100 / total) : null};
+        percent: total && total > levels.new ? Math.round(retained * 100 / total) : null};
     }
     return output;
   }

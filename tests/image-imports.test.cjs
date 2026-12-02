@@ -51,7 +51,7 @@ test('definition-only imported packs complete exactly the three existing stages'
  const rows=[record('evaporation'),{...record('condensation'),vocabulary:{...record('condensation').vocabulary,definition:'A change from vapor to liquid.'}}];
  const s=Learning.createSession(rows,{mode:'mixed',sequentialPractice:true}),types=[];
  while(Learning.current(s)){types.push(Learning.current(s).type);Learning.submit(s,Learning.current(s).answer);Learning.advance(s);assert(Learning.sessionOK(JSON.parse(JSON.stringify(s))));}
- assert.deepEqual(types,['dictation','dictation','word-bank','word-bank','definition-recall','definition-recall']);assert(Learning.practiceMastered(s));
+ assert.deepEqual(types,['dictation','dictation','dictation','dictation','word-bank','word-bank','definition-recall','definition-recall','definition-recall','definition-recall']);assert(Learning.practiceMastered(s));
  assert.deepEqual(Learning.practiceAudioPrompts(rows[0],0).map(r=>r.skill),['spelling','vocabulary']);
  const enriched={...rows[0],vocabulary:{...rows[0].vocabulary,clozeQuestions:[{id:'q1',sentence:'Water changes through _____.',answer:'evaporation',explanation:''}]}};
  assert.equal(Learning.practiceAudioPrompts(enriched,0)[1].text,rows[0].vocabulary.definition);
