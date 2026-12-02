@@ -21,6 +21,7 @@ function harness(draws = [0,0]) {
   state:{lists:[],settings:{selected:{},autoAdvanceMs:0,feedbackMs:0},learning:{}},ai:{role:'teacher',token:'token'},
   renderCorrection(){},renderTiles(){},feedback(){},status(message){context.message=message;},
   autosaveTeacherSet:async()=>{context.saves++;},saves:0,finished:false});
+ vm.runInContext(fs.readFileSync('src/practice-order.js','utf8'),context);
  vm.runInContext(fs.readFileSync('src/state.js','utf8'),context);
  vm.runInContext(fs.readFileSync('src/coach.js','utf8'),context);
  vm.runInContext("let activeList={id:'a',words:['one','two','three'],defs:{one:'First'},packVersion:4,updatedAt:'before'};state.lists=[activeList];state.settings.selected.a=['one','three'];state.progress={a:{words:{one:{mastered:true}}}};selectedList=()=>activeList;renderSetup=()=>{};",context);

@@ -63,7 +63,7 @@ test('reopened and parked spelling, vocabulary, and mixed sets resume serialized
 
 function policyHarness(practice,mode='mixed') {
  const elements=new Map(),list={id:'local',name:'Words',words:['color'],defs:{}},rows=[{word:'color',vocabulary:{definition:'A shade.',acceptedSpellings:['colour']}}];
- const context=vm.createContext({Learning:require('../src/learning.js'),Dictation:{demoPackId:'demo'},
+ const context=vm.createContext({PracticeOrder:require('../src/practice-order.js'),Learning:require('../src/learning.js'),Dictation:{demoPackId:'demo'},
   state:{lists:[list],settings:{retypeOnMiss:true,allowVariants:true},progress:{},history:{},learningHistory:[],session:null,learningSession:null},
   $:id=>{if(!elements.has(id))elements.set(id,{disabled:false,textContent:'',children:[],replaceChildren(){this.children=[];},append(...nodes){this.children.push(...nodes);}});return elements.get(id);},
   save:()=>true,checkpointChain:Promise.resolve(),storageOK:false,studentPreview:false,

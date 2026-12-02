@@ -1,4 +1,5 @@
 const LearningSpelling = typeof module === 'object' && module.exports ? require('./spelling.js') : Spelling;
+const LearningOrder = typeof module === 'object' && module.exports ? require('./practice-order.js') : PracticeOrder;
 const Learning = (() => {
   const DAY = 86400000;
   const MAX_PRACTICE_ATTEMPTS = 8;
@@ -270,8 +271,8 @@ const Learning = (() => {
     }
   }
 
-  function upgradePractice(session) {
-    if (session.type !== 'practice' || session.status !== 'active' || (session.settings.sequentialPractice && session.settings.retryPolicy === 2)) return;
+  function upgradeLegacyPractice(session) {
+    if (session.type !== 'practice' || session.status !== 'active' || (session.settings.sequentialPractice && session.settings.retryPolicy >= 2)) return;
     const wasSequential=session.settings.sequentialPractice;
     Object.assign(session.settings, {phasedVocabulary:true, masteryPractice:true, sequentialPractice:true, retryPolicy:2});
     for (const task of session.tasks) Object.assign(task, {bankPassed:false, streak:0, lastRecall:''});
@@ -297,6 +298,15 @@ const Learning = (() => {
       const stats = progressFor(session.progress, session.records[task.recordIndex])[task.skill];
       spacing(stats, true, stats.lastAt, session.settings.reviewIntervals, 2);
     }
+  }
+
+  function upgradePractice(session) {
+    if (session.type !== 'practice' || session.status !== 'active') return;
+    upgradeLegacyPractice(session);
+    if (session.settings.retryPolicy === 3 && LearningOrder.valid(session.practiceOrder)) return;
+    session.practiceOrder = LearningOrder.restore(session.results.map(r => ({id:r.question.taskId,
+      word:r.question.recordIndex, miss:!r.correct || r.hintCount > 0})),session.queue);
+    session.settings.retryPolicy = 3;
   }
 
   function practiceStage(session, task) {
@@ -348,7 +358,12 @@ const Learning = (() => {
     const stage = task => task.skill === 'spelling' ? 0 : task.bankPassed ? 2 : 1;
     const firstStage = session.settings.sequentialPractice ? Math.min(...session.queue.map(id => stage(session.tasks[id]))) : null;
     const eligible = id => firstStage === null || stage(session.tasks[id]) === firstStage;
-    let nextIndex = session.queue.findIndex(id => eligible(id) && session.tasks[id].recordIndex !== previous?.recordIndex);
+    let nextIndex;
+    if (session.settings.sequentialPractice && session.practiceOrder) {
+      const candidates = session.queue.filter(eligible).map(id => ({id,word:session.tasks[id].recordIndex,
+        priority:progressFor(session.progress,session.records[session.tasks[id].recordIndex])[session.tasks[id].skill].needsReview ? 1 : 0}));
+      nextIndex = session.queue.indexOf(LearningOrder.pick(session.practiceOrder,candidates,previous?.recordIndex));
+    } else nextIndex = session.queue.findIndex(id => eligible(id) && session.tasks[id].recordIndex !== previous?.recordIndex);
     if (nextIndex < 0) nextIndex = session.queue.findIndex(eligible);
     const [taskId] = session.queue.splice(Math.max(0, nextIndex), 1);
     const task = session.tasks[taskId];
@@ -362,7 +377,7 @@ const Learning = (() => {
       choiceOffset: Number.isInteger(options.choiceOffset) && options.choiceOffset >= 0 ? options.choiceOffset : 0,
       reviewIntervals: options.reviewIntervals?.length && options.reviewIntervals.every(days => Number.isFinite(days) && days > 0)
         ? [...options.reviewIntervals] : [1, 3, 7, 14, 30]};
-    if(settings.type === 'practice')settings.retryPolicy=2;
+    if(settings.type === 'practice')settings.retryPolicy=settings.sequentialPractice ? 3 : 2;
     if (settings.type === 'test') { settings.phasedVocabulary = false; settings.sequentialPractice = false; }
     if (settings.sequentialPractice) settings.phasedVocabulary = true;
     if (settings.phasedVocabulary) settings.masteryPractice = true;
@@ -399,6 +414,7 @@ const Learning = (() => {
     } else {
       const initial = [...session.tasks].sort((left, right) => priority(session, right, now) - priority(session, left, now));
       session.queue = ordered(initial, settings.order).map(task => task.id);
+      if (settings.sequentialPractice) session.practiceOrder = LearningOrder.create();
       schedule(session);
     }
     if (!session.questions.length) {
@@ -540,7 +556,12 @@ const Learning = (() => {
     const mastered = session.settings.masteryPractice ? taskMastered(session, task) : skill.mastered;
     const done = session.settings.phasedVocabulary ? mastered : wantsRecognition || wantsAssisted ? task.successes >= 2
       : mastered && result.correct && !result.assisted && (task.skill === 'spelling' || isRecall(question));
-    if (!done && (session.settings.masteryPractice || task.attempts < MAX_PRACTICE_ATTEMPTS) && !session.queue.includes(task.id)) session.queue.splice(Math.min(1,session.queue.length),0,task.id);
+    const retry = !done && (session.settings.masteryPractice || task.attempts < MAX_PRACTICE_ATTEMPTS);
+    if (session.practiceOrder) LearningOrder.answer(session.practiceOrder,task.id,retry,!result.correct || result.hintCount > 0);
+    if (retry && !session.queue.includes(task.id)) {
+      if (session.practiceOrder) session.queue.push(task.id);
+      else session.queue.splice(Math.min(1,session.queue.length),0,task.id);
+    }
     session.feedback = {correct: result.correct, kind: result.kind, assisted: result.assisted, input: result.input,
       correctionRequired: session.revealed && (!session.settings.phasedVocabulary || !result.correct) ||
         !result.correct && question.type === 'dictation' && session.settings.retypeOnMiss !== false,
@@ -600,7 +621,7 @@ const Learning = (() => {
     const strings = value => Array.isArray(value) && value.every(string);
     const count = value => Number.isInteger(value) && value >= 0;
     const moment = value => Number.isFinite(value) && value >= 0;
-    if (!object(session) || session.v !== 1) return false;
+    if (!object(session) || session.v !== 1 || session.practiceOrder !== undefined && !LearningOrder.valid(session.practiceOrder)) return false;
     const {type, mode, status, settings, records, questions, tasks, queue, progress, results, index, hintStage, feedback} = session;
     if (!['practice', 'test'].includes(type) || !['spelling', 'vocabulary', 'mixed'].includes(mode) ||
         !['active', 'finished', 'unfinished'].includes(status) || (status === 'unfinished' && type !== 'test') ||

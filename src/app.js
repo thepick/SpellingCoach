@@ -31,7 +31,7 @@ function diff(a,b){
 function blank(){return {v:2,lists:[],settings:{...D,selected:dictionary()},progress:dictionary(),history:dictionary(),learning:dictionary(),learningHistory:[],familiar:dictionary(),learningSession:null,session:null};}
 function clamp(v,a,b,f){v=Number(v);return Number.isFinite(v)?Math.max(a,Math.min(b,Math.round(v))):f;}
 function listOK(l){return !!l&&typeof l.id==='string'&&!!l.id.trim()&&typeof l.name==='string'&&Array.isArray(l.words)&&l.words.every(w=>typeof w==='string')&&(!l.defs||(typeof l.defs==='object'&&!Array.isArray(l.defs)&&Object.values(l.defs).every(v=>typeof v==='string')));}
-function sessionOK(s){if(!s||s.v!==1||typeof s.listId!=='string'||!Array.isArray(s.words)||!s.words.length||new Set(s.words).size!==s.words.length||!Array.isArray(s.queue)||!s.perWord||!Array.isArray(s.log)||!Number.isInteger(s.round)||s.round<1||!['prompt','feedback','retype','paused','done'].includes(s.phase))return false;const set=new Set(s.words);return s.words.every(w=>typeof w==='string'&&s.perWord[w]&&typeof s.perWord[w]==='object')&&s.queue.every(w=>set.has(w))&&(s.phase==='done'?!s.current||set.has(s.current):set.has(s.current));}
+function sessionOK(s){if(!s||s.v!==1||typeof s.listId!=='string'||!Array.isArray(s.words)||!s.words.length||new Set(s.words).size!==s.words.length||!Array.isArray(s.queue)||!s.perWord||!Array.isArray(s.log)||s.practiceOrder!==undefined&&!PracticeOrder.valid(s.practiceOrder)||!Number.isInteger(s.round)||s.round<1||!['prompt','feedback','retype','paused','done'].includes(s.phase))return false;const set=new Set(s.words);return s.words.every(w=>typeof w==='string'&&s.perWord[w]&&typeof s.perWord[w]==='object')&&s.queue.every(w=>set.has(w))&&(s.phase==='done'?!s.current||set.has(s.current):set.has(s.current));}
 function clean(raw){
  const s=blank();if(!raw||typeof raw!=='object')return s;
  s.lists=Array.isArray(raw.lists)?raw.lists.filter(listOK).map(l=>({id:l.id,name:l.name,words:wordsUnique(l.words),defs:dictionary(l.defs),updatedAt:l.updatedAt||now(),...listMetadata(l)})):[];
@@ -59,16 +59,18 @@ function selectedGroup(words,selection){
 function selectedWords(){const l=selectedList();if(!l)return[];return Array.isArray(state.settings.selected[l.id])?state.settings.selected[l.id].filter(w=>l.words.includes(w)):[...l.words];}
 function addList(name,ws,defs,generationSettings){const l={id:newListId(),name:name||'New list',words:wordsUnique(ws),defs:dictionary(defs),updatedAt:now()};const settings=GenerationSettings.validate(generationSettings);if(settings)l.generationSettings=settings;state.lists.push(l);state.settings.selected[l.id]=[...l.words];listId=l.id;save();renderSetup();if(ai.role==='teacher'&&ai.token)autosaveTeacherSet(l).catch(error=>status(error.message));return l;}
 function clearListLearningData(target,id){delete target.progress[id];delete target.history[id];if(target.learning)delete target.learning[id];if(target.familiar)delete target.familiar[id];if(target.learningHistory)target.learningHistory=target.learningHistory.filter(x=>x.listId!==id);}
-function comparator(s,a,b){const x=s.perWord[a],y=s.perWord[b];return(y.misses-x.misses)||((x.lastSeen||-Infinity)-(y.lastSeen||-Infinity))||(s.words.indexOf(a)-s.words.indexOf(b));}
-function buildRound(s){const left=s.words.filter(w=>!s.perWord[w].mastered).sort((a,b)=>comparator(s,a,b));s.roundMembers=left.slice(0,state.settings.roundSize);s.queue=[...s.roundMembers];}
+function comparator(s,a,b){const x=s.perWord[a],y=s.perWord[b],review=w=>Number(!!state.learning[s.listId]?.[wordKey(w)]?.spelling?.needsReview);return(review(b)-review(a))||(y.misses-x.misses)||((x.lastSeen||-Infinity)-(y.lastSeen||-Infinity));}
+function buildRound(s){const left=PracticeOrder.shuffle(s.words.filter(w=>!s.perWord[w].mastered)).sort((a,b)=>comparator(s,a,b));s.roundMembers=left.slice(0,state.settings.roundSize);s.queue=[...s.roundMembers];if(!PracticeOrder.valid(s.practiceOrder))s.practiceOrder=PracticeOrder.create();}
 function upgradeSpellingPractice(s){
- if(s.retryPolicy===2 || s.phase==='done')return;
- s.retryPolicy=2;
+ if(s.phase==='done' || s.retryPolicy===3 && PracticeOrder.valid(s.practiceOrder))return;
+ s.retryPolicy=3;
  const phase=s.phase==='paused'?(s.resumePhase || 'prompt'):s.phase;
  const pending=s.words.filter(word=>s.perWord[word].initialDone && !s.perWord[word].mastered && (word!==s.current || phase!=='prompt'));
- for(const word of pending){s.queue=s.queue.filter(item=>item!==word);s.queue.splice(Math.min(1,s.queue.length),0,word);}
+ for(const word of pending)if(!s.queue.includes(word))s.queue.push(word);
+ if(phase==='prompt')s.queue=s.queue.filter(word=>word!==s.current);
+ s.practiceOrder=PracticeOrder.restore(s.log.filter(r=>r.type!=='retype').map(r=>({id:r.word,word:r.word,miss:!r.ok})),s.queue);
 }
-function takeNext(s){const previous=s.current;if(s.queue[0]===previous){const other=s.queue.findIndex(w=>w!==previous);if(other>0)[s.queue[0],s.queue[other]]=[s.queue[other],s.queue[0]];else{const alternative=s.words.find(w=>w!==previous&&!s.perWord[w].mastered);if(alternative)s.queue.unshift(alternative);}}s.current=s.queue.shift();s.currentType=s.perWord[s.current].initialDone?'review':'initial';s.phase='prompt';}
+function takeNext(s){s.current=PracticeOrder.pick(s.practiceOrder,s.queue.map(word=>({id:word,word,priority:state.learning[s.listId]?.[wordKey(word)]?.spelling?.needsReview?1:0})),s.current);s.queue=s.queue.filter(word=>word!==s.current);s.currentType=s.perWord[s.current].initialDone?'review':'initial';s.phase='prompt';}
 function next(s){
  if(s.queue.length){takeNext(s);return true;}
  if(s.words.every(w=>s.perWord[w].mastered)){s.current='';s.phase='done';return false;}
@@ -81,7 +83,7 @@ async function start(ws,list,practice={}){
  const spellingPrompts=dictionary();for(const row of records)spellingPrompts[row.word]=Learning.spellingText(row);
  const meanings=dictionary();for(const {word,vocabulary} of records)if(vocabulary)meanings[word]={senseId:vocabulary.senseId,partOfSpeech:vocabulary.partOfSpeech,definition:vocabulary.definition};const defs=dictionary();for(const w of ws)defs[w]=(list.defs&&list.defs[w])||'';
  const perWord=dictionary();for(const w of ws){const old=state.progress[list.id]?.words?.[w]||{};perWord[w]={streak:0,misses:Number(old.misses)||0,lastSeen:Number(old.lastSeen)||null,initialDone:false,initialCorrect:false,missed:false,mastered:false,retypeMisses:0};}
- state.session={v:1,retryPolicy:2,listId:list.id,listName:list.name,words:[...ws],defs,meanings,spellingPrompts,startedAt:now(),round:1,roundMembers:[],queue:[],current:'',currentType:'initial',phase:'prompt',perWord,log:[],missed:[],firstCorrect:0,initialCount:0,retypeMisses:0,...(typeof practice.retypeOnMiss==='boolean'?{retypeOnMiss:practice.retypeOnMiss}:{})};
+ state.session={v:1,retryPolicy:3,practiceOrder:PracticeOrder.create(),listId:list.id,listName:list.name,words:[...ws],defs,meanings,spellingPrompts,startedAt:now(),round:1,roundMembers:[],queue:[],current:'',currentType:'initial',phase:'prompt',perWord,log:[],missed:[],firstCorrect:0,initialCount:0,retypeMisses:0,...(typeof practice.retypeOnMiss==='boolean'?{retypeOnMiss:practice.retypeOnMiss}:{})};
  buildRound(state.session);next(state.session);save();renderPractice(true);
 }
 function submit(s,text){
@@ -90,7 +92,8 @@ function submit(s,text){
  cp.lastSeen=Date.now();recordLegacySpelling(s.listId,w,ok);
  if(ok){p.streak++;if(p.streak>=2)p.mastered=true;s.phase='feedback';}
  else{p.streak=0;p.misses++;p.missed=true;cp.misses++;if(!s.missed.includes(w))s.missed.push(w);s.feedbackDiff=diff(text,w);s.phase=(typeof s.retypeOnMiss==='boolean'?s.retypeOnMiss:state.settings.retypeOnMiss)?'retype':'feedback';}
- if(!p.mastered){s.queue=s.queue.filter(item=>item!==w);s.queue.splice(Math.min(1,s.queue.length),0,w);}
+ PracticeOrder.answer(s.practiceOrder,w,!p.mastered,!ok);
+ if(!p.mastered){s.queue=s.queue.filter(item=>item!==w);s.queue.push(w);}
  save();return{ok,type,typed:String(text),word:w,diff:diff(text,w)};
 }
 function retype(s,text){

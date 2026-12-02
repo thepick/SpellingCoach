@@ -479,7 +479,7 @@ details > summary { cursor: pointer; }
    <div><label for="speech-rate">Local playback speed <span id="rate-label">0.85</span></label><input id="speech-rate" aria-describedby="device-rate-help" type="range" min="0.5" max="1.2" step="0.05"><div id="device-rate-help" class="hint">Changes device speech and recordings saved on this device, including local Paul clips. Use Listen slowly for shared recordings.</div></div>
   </div><div class="actions"><button id="preview-voice" class="ghost small">Preview device voice</button></div></div><div class="actions"><a id="offline-download" href="WordLab%20v0.2.0.html" download>Download offline app</a></div>
  </details>
- <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build a1078fa9bd31</span></div><button id="done-tools">Close</button></div>
+ <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build 51e092fa967f</span></div><button id="done-tools">Close</button></div>
 </div></dialog><dialog id="create-list-dialog" class="tools-dialog create-list-dialog" aria-labelledby="create-list-title"><form id="create-list-form" class="tools-panel create-list-form"><div class="tools-heading"><h1 id="create-list-title">Create a word list</h1><p id="create-list-intro" class="subhead">Give your list a name, then add or import the words to practice.</p></div><div class="stack"><div><label for="create-list-name">Name</label><input id="create-list-name" type="text" maxlength="80" autocomplete="off" placeholder="For example, Week 3 spelling" required autofocus></div><div id="create-list-grade-field"><label for="create-list-grade">Grade preset for this new set</label><select id="create-list-grade"><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5" selected>Grade 5</option><option value="6">Grade 6</option><option value="7">Grade 7</option><option value="8">Grade 8</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select><p class="hint">Copies your grade defaults into this set. You can adjust them in Prepare &amp; share.</p></div><div><label for="create-list-words">Words or phrases</label><textarea id="create-list-words" spellcheck="false" placeholder="because&#10;different&#10;important" aria-describedby="create-list-help" required></textarea><div id="create-list-help" class="hint">Enter up to 200 words or phrases, one per line. Repeated words are removed.</div></div></div><div class="actions"><button id="create-import-terms" type="button" class="secondary">Import terms, definitions, and images</button><button id="import-csv" type="button" class="secondary">Import words only (CSV)</button><button id="split-list" type="button" class="secondary" hidden>Split into lists</button><details><summary>Export words</summary><button id="copy-list" type="button" class="ghost">Copy as CSV</button></details></div><p class="hint">CSV: words on separate lines or separated by commas. No headings needed.</p><input id="csv-file" type="file" accept=".csv,text/csv" hidden><div id="list-editor-status" class="status" role="status" aria-live="polite"></div><div class="row between"><button id="cancel-create-list" type="button" class="ghost">Cancel</button><button id="save-list-draft" type="submit">Create this list</button></div></form></dialog>
 <section id="practice-screen" class="screen practice panel" hidden><div class="practice-head"><div><div id="list-name-practice" class="hint"></div><h1>Listen, then spell</h1></div><button id="pause-button" class="ghost">Pause practice <span class="kbd">Esc</span></button></div><div id="spelling-mastery" class="mastery-meter"><div class="mastery-meta"><span class="mastery-label">Progress toward mastery</span><span class="mastery-percent"></span></div><div id="mastery-progress" class="progressline" role="progressbar" aria-label="Progress toward mastery" aria-valuemax="100" aria-valuemin="0" aria-valuenow="0"><div id="progress-fill" class="progressfill"></div></div><div class="mastery-foot"><span id="progress-text" class="mastery-count" aria-live="polite"></span><span id="round-text"></span></div><p class="hint">Two correct spellings in a row to master each word.</p></div><div id="tiles" class="tiles" aria-label="Word progress"></div>
 <div class="prompt"><div class="actions" style="justify-content:center"><button id="replay-button" class="secondary">Replay word <span class="kbd">R</span></button><button id="slow-replay" class="ghost">Replay slowly <span class="kbd">S</span></button></div><div id="definition" class="definition"></div><form id="answer-form"><div id="spelling-correction" class="correction" hidden><span>Correct answer</span><strong></strong><span>Type it to continue.</span><p class="correction-detail" hidden></p></div><label class="sr" for="answer-input">Type the word you hear</label><input id="answer-input" class="word-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"><div class="hint">Type the word and press Enter to submit your answer.</div><div class="actions" style="justify-content:center;margin-top:10px"><button id="dont-know" type="button" class="ghost">I’m not sure</button><button id="submit-answer" type="submit">Submit answer</button></div></form></div><div id="feedback" class="feedback" aria-live="polite"></div></section>
@@ -3818,7 +3818,85 @@ function initMediaUI() {
  for(const id of ['images-display','images-tests'])$(id).onchange=()=>report(async()=>{const list=selectedList();if(!list)return;const rows=await loadVocabulary(list);await saveVocabulary(list,rows,{media:{display:$('images-display').value,tests:$('images-tests').checked},packVersion:(list.packVersion || 1)+1});await refreshSetWorkspace();});
 }
 
+const PracticeOrder = (() => {
+  function draw(range) {
+    const bytes = new Uint32Array(1), limit = 0x100000000 - 0x100000000 % range;
+    do { crypto.getRandomValues(bytes); } while (bytes[0] >= limit);
+    return bytes[0] % range;
+  }
+  function shuffle(values, random = draw) {
+    const result = values.slice();
+    for (let i = result.length - 1; i > 0; i--) {
+      const j = random(i + 1);
+      [result[i], result[j]] = [result[j], result[i]];
+    }
+    return result;
+  }
+  const create = () => ({v:1, turn:0, pending:[], bag:[], recent:[]});
+  function restore(history, queued) {
+    const order = create(), seen = new Set();
+    order.turn = history.length;
+    order.recent = history.slice(-2).map(r => r.word);
+    for (const result of history.slice().reverse()) {
+      if (seen.has(result.id)) continue;
+      seen.add(result.id);
+      if (queued.includes(result.id)) order.pending.push({id:result.id, miss:result.miss,
+        early:order.turn + (result.miss ? 1 : 3), late:order.turn + (result.miss ? 2 : 3)});
+    }
+    return order;
+  }
+  function valid(order) {
+    const id = value => typeof value === 'string' || Number.isSafeInteger(value) && value >= 0;
+    const count = value => Number.isSafeInteger(value) && value >= 0;
+    return !!order && order.v === 1 && count(order.turn) &&
+      Array.isArray(order.pending) && order.pending.every(p => p && id(p.id) && count(p.early) && count(p.late) && p.late >= p.early && typeof p.miss === 'boolean') &&
+      new Set(order.pending.map(p => p.id)).size === order.pending.length &&
+      Array.isArray(order.bag) && order.bag.every(id) && new Set(order.bag).size === order.bag.length &&
+      Array.isArray(order.recent) && order.recent.length <= 2 && order.recent.every(id);
+  }
+  function answer(order, id, unfinished, miss, random = draw) {
+    order.turn++;
+    order.pending = order.pending.filter(p => p.id !== id);
+    if (unfinished) {
+      const gap = miss ? 1 + random(2) : 3 + random(3);
+      order.pending.push({id, early:order.turn + gap, late:order.turn + (miss ? 2 : gap), miss});
+    }
+  }
+  function pick(order, candidates, previousWord, random = draw) {
+    if (!candidates.length) return undefined;
+    const different = candidates.filter(c => c.word !== previousWord);
+    const available = different.length ? different : candidates;
+    const ids = new Set(available.map(c => c.id));
+    const waiting = order.pending.filter(p => ids.has(p.id));
+    const ready = waiting.filter(p => p.early <= order.turn)
+      .sort((a,b) => Number(b.miss) - Number(a.miss) || a.late - b.late);
+    let selected = ready[0]?.id;
+    if (selected === undefined) {
+      const cooling = new Set(waiting.map(p => p.id));
+      const free = available.filter(c => !cooling.has(c.id));
+      if (free.length) {
+        if (!order.bag.some(id => free.some(c => c.id === id))) {
+          order.bag = shuffle(available, random).sort((a,b) => (b.priority || 0) - (a.priority || 0)).map(c => c.id);
+        }
+        const bag = order.bag.filter(id => free.some(c => c.id === id));
+        selected = bag.find(id => !order.recent.includes(free.find(c => c.id === id).word)) ?? bag[0];
+      } else {
+        // At a stage/round ending, shorten the gap rather than add mastered filler words.
+        selected = waiting.sort((a,b) => Number(b.miss) - Number(a.miss) || a.early - b.early)[0]?.id ?? available[0].id;
+      }
+    }
+    const word = available.find(c => c.id === selected).word;
+    order.bag = order.bag.filter(id => id !== selected);
+    order.pending = order.pending.filter(p => p.id !== selected);
+    order.recent = [...order.recent, word].slice(-2);
+    return selected;
+  }
+  return {create, restore, valid, shuffle, answer, pick};
+})();
+if (typeof module === 'object' && module.exports) module.exports = PracticeOrder;
+
 const LearningSpelling = typeof module === 'object' && module.exports ? require('./spelling.js') : Spelling;
+const LearningOrder = typeof module === 'object' && module.exports ? require('./practice-order.js') : PracticeOrder;
 const Learning = (() => {
   const DAY = 86400000;
   const MAX_PRACTICE_ATTEMPTS = 8;
@@ -4090,8 +4168,8 @@ const Learning = (() => {
     }
   }
 
-  function upgradePractice(session) {
-    if (session.type !== 'practice' || session.status !== 'active' || (session.settings.sequentialPractice && session.settings.retryPolicy === 2)) return;
+  function upgradeLegacyPractice(session) {
+    if (session.type !== 'practice' || session.status !== 'active' || (session.settings.sequentialPractice && session.settings.retryPolicy >= 2)) return;
     const wasSequential=session.settings.sequentialPractice;
     Object.assign(session.settings, {phasedVocabulary:true, masteryPractice:true, sequentialPractice:true, retryPolicy:2});
     for (const task of session.tasks) Object.assign(task, {bankPassed:false, streak:0, lastRecall:''});
@@ -4117,6 +4195,15 @@ const Learning = (() => {
       const stats = progressFor(session.progress, session.records[task.recordIndex])[task.skill];
       spacing(stats, true, stats.lastAt, session.settings.reviewIntervals, 2);
     }
+  }
+
+  function upgradePractice(session) {
+    if (session.type !== 'practice' || session.status !== 'active') return;
+    upgradeLegacyPractice(session);
+    if (session.settings.retryPolicy === 3 && LearningOrder.valid(session.practiceOrder)) return;
+    session.practiceOrder = LearningOrder.restore(session.results.map(r => ({id:r.question.taskId,
+      word:r.question.recordIndex, miss:!r.correct || r.hintCount > 0})),session.queue);
+    session.settings.retryPolicy = 3;
   }
 
   function practiceStage(session, task) {
@@ -4168,7 +4255,12 @@ const Learning = (() => {
     const stage = task => task.skill === 'spelling' ? 0 : task.bankPassed ? 2 : 1;
     const firstStage = session.settings.sequentialPractice ? Math.min(...session.queue.map(id => stage(session.tasks[id]))) : null;
     const eligible = id => firstStage === null || stage(session.tasks[id]) === firstStage;
-    let nextIndex = session.queue.findIndex(id => eligible(id) && session.tasks[id].recordIndex !== previous?.recordIndex);
+    let nextIndex;
+    if (session.settings.sequentialPractice && session.practiceOrder) {
+      const candidates = session.queue.filter(eligible).map(id => ({id,word:session.tasks[id].recordIndex,
+        priority:progressFor(session.progress,session.records[session.tasks[id].recordIndex])[session.tasks[id].skill].needsReview ? 1 : 0}));
+      nextIndex = session.queue.indexOf(LearningOrder.pick(session.practiceOrder,candidates,previous?.recordIndex));
+    } else nextIndex = session.queue.findIndex(id => eligible(id) && session.tasks[id].recordIndex !== previous?.recordIndex);
     if (nextIndex < 0) nextIndex = session.queue.findIndex(eligible);
     const [taskId] = session.queue.splice(Math.max(0, nextIndex), 1);
     const task = session.tasks[taskId];
@@ -4182,7 +4274,7 @@ const Learning = (() => {
       choiceOffset: Number.isInteger(options.choiceOffset) && options.choiceOffset >= 0 ? options.choiceOffset : 0,
       reviewIntervals: options.reviewIntervals?.length && options.reviewIntervals.every(days => Number.isFinite(days) && days > 0)
         ? [...options.reviewIntervals] : [1, 3, 7, 14, 30]};
-    if(settings.type === 'practice')settings.retryPolicy=2;
+    if(settings.type === 'practice')settings.retryPolicy=settings.sequentialPractice ? 3 : 2;
     if (settings.type === 'test') { settings.phasedVocabulary = false; settings.sequentialPractice = false; }
     if (settings.sequentialPractice) settings.phasedVocabulary = true;
     if (settings.phasedVocabulary) settings.masteryPractice = true;
@@ -4219,6 +4311,7 @@ const Learning = (() => {
     } else {
       const initial = [...session.tasks].sort((left, right) => priority(session, right, now) - priority(session, left, now));
       session.queue = ordered(initial, settings.order).map(task => task.id);
+      if (settings.sequentialPractice) session.practiceOrder = LearningOrder.create();
       schedule(session);
     }
     if (!session.questions.length) {
@@ -4360,7 +4453,12 @@ const Learning = (() => {
     const mastered = session.settings.masteryPractice ? taskMastered(session, task) : skill.mastered;
     const done = session.settings.phasedVocabulary ? mastered : wantsRecognition || wantsAssisted ? task.successes >= 2
       : mastered && result.correct && !result.assisted && (task.skill === 'spelling' || isRecall(question));
-    if (!done && (session.settings.masteryPractice || task.attempts < MAX_PRACTICE_ATTEMPTS) && !session.queue.includes(task.id)) session.queue.splice(Math.min(1,session.queue.length),0,task.id);
+    const retry = !done && (session.settings.masteryPractice || task.attempts < MAX_PRACTICE_ATTEMPTS);
+    if (session.practiceOrder) LearningOrder.answer(session.practiceOrder,task.id,retry,!result.correct || result.hintCount > 0);
+    if (retry && !session.queue.includes(task.id)) {
+      if (session.practiceOrder) session.queue.push(task.id);
+      else session.queue.splice(Math.min(1,session.queue.length),0,task.id);
+    }
     session.feedback = {correct: result.correct, kind: result.kind, assisted: result.assisted, input: result.input,
       correctionRequired: session.revealed && (!session.settings.phasedVocabulary || !result.correct) ||
         !result.correct && question.type === 'dictation' && session.settings.retypeOnMiss !== false,
@@ -4420,7 +4518,7 @@ const Learning = (() => {
     const strings = value => Array.isArray(value) && value.every(string);
     const count = value => Number.isInteger(value) && value >= 0;
     const moment = value => Number.isFinite(value) && value >= 0;
-    if (!object(session) || session.v !== 1) return false;
+    if (!object(session) || session.v !== 1 || session.practiceOrder !== undefined && !LearningOrder.valid(session.practiceOrder)) return false;
     const {type, mode, status, settings, records, questions, tasks, queue, progress, results, index, hintStage, feedback} = session;
     if (!['practice', 'test'].includes(type) || !['spelling', 'vocabulary', 'mixed'].includes(mode) ||
         !['active', 'finished', 'unfinished'].includes(status) || (status === 'unfinished' && type !== 'test') ||
@@ -4640,14 +4738,7 @@ function loadState() {
 }
 
 function shuffledCopy(values) {
- const result = values.slice(), draw = new Uint32Array(1);
- for (let index = result.length-1; index > 0; index--) {
-  const range = index+1, limit = 0x100000000 - 0x100000000 % range;
-  do { crypto.getRandomValues(draw); } while (draw[0] >= limit);
-  const swap = draw[0] % range;
-  [result[index],result[swap]] = [result[swap],result[index]];
- }
- return result;
+ return PracticeOrder.shuffle(values);
 }
 
 function orderFromReceipt(receipt, count) {
@@ -8341,7 +8432,7 @@ function diff(a,b){
 function blank(){return {v:2,lists:[],settings:{...D,selected:dictionary()},progress:dictionary(),history:dictionary(),learning:dictionary(),learningHistory:[],familiar:dictionary(),learningSession:null,session:null};}
 function clamp(v,a,b,f){v=Number(v);return Number.isFinite(v)?Math.max(a,Math.min(b,Math.round(v))):f;}
 function listOK(l){return !!l&&typeof l.id==='string'&&!!l.id.trim()&&typeof l.name==='string'&&Array.isArray(l.words)&&l.words.every(w=>typeof w==='string')&&(!l.defs||(typeof l.defs==='object'&&!Array.isArray(l.defs)&&Object.values(l.defs).every(v=>typeof v==='string')));}
-function sessionOK(s){if(!s||s.v!==1||typeof s.listId!=='string'||!Array.isArray(s.words)||!s.words.length||new Set(s.words).size!==s.words.length||!Array.isArray(s.queue)||!s.perWord||!Array.isArray(s.log)||!Number.isInteger(s.round)||s.round<1||!['prompt','feedback','retype','paused','done'].includes(s.phase))return false;const set=new Set(s.words);return s.words.every(w=>typeof w==='string'&&s.perWord[w]&&typeof s.perWord[w]==='object')&&s.queue.every(w=>set.has(w))&&(s.phase==='done'?!s.current||set.has(s.current):set.has(s.current));}
+function sessionOK(s){if(!s||s.v!==1||typeof s.listId!=='string'||!Array.isArray(s.words)||!s.words.length||new Set(s.words).size!==s.words.length||!Array.isArray(s.queue)||!s.perWord||!Array.isArray(s.log)||s.practiceOrder!==undefined&&!PracticeOrder.valid(s.practiceOrder)||!Number.isInteger(s.round)||s.round<1||!['prompt','feedback','retype','paused','done'].includes(s.phase))return false;const set=new Set(s.words);return s.words.every(w=>typeof w==='string'&&s.perWord[w]&&typeof s.perWord[w]==='object')&&s.queue.every(w=>set.has(w))&&(s.phase==='done'?!s.current||set.has(s.current):set.has(s.current));}
 function clean(raw){
  const s=blank();if(!raw||typeof raw!=='object')return s;
  s.lists=Array.isArray(raw.lists)?raw.lists.filter(listOK).map(l=>({id:l.id,name:l.name,words:wordsUnique(l.words),defs:dictionary(l.defs),updatedAt:l.updatedAt||now(),...listMetadata(l)})):[];
@@ -8369,16 +8460,18 @@ function selectedGroup(words,selection){
 function selectedWords(){const l=selectedList();if(!l)return[];return Array.isArray(state.settings.selected[l.id])?state.settings.selected[l.id].filter(w=>l.words.includes(w)):[...l.words];}
 function addList(name,ws,defs,generationSettings){const l={id:newListId(),name:name||'New list',words:wordsUnique(ws),defs:dictionary(defs),updatedAt:now()};const settings=GenerationSettings.validate(generationSettings);if(settings)l.generationSettings=settings;state.lists.push(l);state.settings.selected[l.id]=[...l.words];listId=l.id;save();renderSetup();if(ai.role==='teacher'&&ai.token)autosaveTeacherSet(l).catch(error=>status(error.message));return l;}
 function clearListLearningData(target,id){delete target.progress[id];delete target.history[id];if(target.learning)delete target.learning[id];if(target.familiar)delete target.familiar[id];if(target.learningHistory)target.learningHistory=target.learningHistory.filter(x=>x.listId!==id);}
-function comparator(s,a,b){const x=s.perWord[a],y=s.perWord[b];return(y.misses-x.misses)||((x.lastSeen||-Infinity)-(y.lastSeen||-Infinity))||(s.words.indexOf(a)-s.words.indexOf(b));}
-function buildRound(s){const left=s.words.filter(w=>!s.perWord[w].mastered).sort((a,b)=>comparator(s,a,b));s.roundMembers=left.slice(0,state.settings.roundSize);s.queue=[...s.roundMembers];}
+function comparator(s,a,b){const x=s.perWord[a],y=s.perWord[b],review=w=>Number(!!state.learning[s.listId]?.[wordKey(w)]?.spelling?.needsReview);return(review(b)-review(a))||(y.misses-x.misses)||((x.lastSeen||-Infinity)-(y.lastSeen||-Infinity));}
+function buildRound(s){const left=PracticeOrder.shuffle(s.words.filter(w=>!s.perWord[w].mastered)).sort((a,b)=>comparator(s,a,b));s.roundMembers=left.slice(0,state.settings.roundSize);s.queue=[...s.roundMembers];if(!PracticeOrder.valid(s.practiceOrder))s.practiceOrder=PracticeOrder.create();}
 function upgradeSpellingPractice(s){
- if(s.retryPolicy===2 || s.phase==='done')return;
- s.retryPolicy=2;
+ if(s.phase==='done' || s.retryPolicy===3 && PracticeOrder.valid(s.practiceOrder))return;
+ s.retryPolicy=3;
  const phase=s.phase==='paused'?(s.resumePhase || 'prompt'):s.phase;
  const pending=s.words.filter(word=>s.perWord[word].initialDone && !s.perWord[word].mastered && (word!==s.current || phase!=='prompt'));
- for(const word of pending){s.queue=s.queue.filter(item=>item!==word);s.queue.splice(Math.min(1,s.queue.length),0,word);}
+ for(const word of pending)if(!s.queue.includes(word))s.queue.push(word);
+ if(phase==='prompt')s.queue=s.queue.filter(word=>word!==s.current);
+ s.practiceOrder=PracticeOrder.restore(s.log.filter(r=>r.type!=='retype').map(r=>({id:r.word,word:r.word,miss:!r.ok})),s.queue);
 }
-function takeNext(s){const previous=s.current;if(s.queue[0]===previous){const other=s.queue.findIndex(w=>w!==previous);if(other>0)[s.queue[0],s.queue[other]]=[s.queue[other],s.queue[0]];else{const alternative=s.words.find(w=>w!==previous&&!s.perWord[w].mastered);if(alternative)s.queue.unshift(alternative);}}s.current=s.queue.shift();s.currentType=s.perWord[s.current].initialDone?'review':'initial';s.phase='prompt';}
+function takeNext(s){s.current=PracticeOrder.pick(s.practiceOrder,s.queue.map(word=>({id:word,word,priority:state.learning[s.listId]?.[wordKey(word)]?.spelling?.needsReview?1:0})),s.current);s.queue=s.queue.filter(word=>word!==s.current);s.currentType=s.perWord[s.current].initialDone?'review':'initial';s.phase='prompt';}
 function next(s){
  if(s.queue.length){takeNext(s);return true;}
  if(s.words.every(w=>s.perWord[w].mastered)){s.current='';s.phase='done';return false;}
@@ -8391,7 +8484,7 @@ async function start(ws,list,practice={}){
  const spellingPrompts=dictionary();for(const row of records)spellingPrompts[row.word]=Learning.spellingText(row);
  const meanings=dictionary();for(const {word,vocabulary} of records)if(vocabulary)meanings[word]={senseId:vocabulary.senseId,partOfSpeech:vocabulary.partOfSpeech,definition:vocabulary.definition};const defs=dictionary();for(const w of ws)defs[w]=(list.defs&&list.defs[w])||'';
  const perWord=dictionary();for(const w of ws){const old=state.progress[list.id]?.words?.[w]||{};perWord[w]={streak:0,misses:Number(old.misses)||0,lastSeen:Number(old.lastSeen)||null,initialDone:false,initialCorrect:false,missed:false,mastered:false,retypeMisses:0};}
- state.session={v:1,retryPolicy:2,listId:list.id,listName:list.name,words:[...ws],defs,meanings,spellingPrompts,startedAt:now(),round:1,roundMembers:[],queue:[],current:'',currentType:'initial',phase:'prompt',perWord,log:[],missed:[],firstCorrect:0,initialCount:0,retypeMisses:0,...(typeof practice.retypeOnMiss==='boolean'?{retypeOnMiss:practice.retypeOnMiss}:{})};
+ state.session={v:1,retryPolicy:3,practiceOrder:PracticeOrder.create(),listId:list.id,listName:list.name,words:[...ws],defs,meanings,spellingPrompts,startedAt:now(),round:1,roundMembers:[],queue:[],current:'',currentType:'initial',phase:'prompt',perWord,log:[],missed:[],firstCorrect:0,initialCount:0,retypeMisses:0,...(typeof practice.retypeOnMiss==='boolean'?{retypeOnMiss:practice.retypeOnMiss}:{})};
  buildRound(state.session);next(state.session);save();renderPractice(true);
 }
 function submit(s,text){
@@ -8400,7 +8493,8 @@ function submit(s,text){
  cp.lastSeen=Date.now();recordLegacySpelling(s.listId,w,ok);
  if(ok){p.streak++;if(p.streak>=2)p.mastered=true;s.phase='feedback';}
  else{p.streak=0;p.misses++;p.missed=true;cp.misses++;if(!s.missed.includes(w))s.missed.push(w);s.feedbackDiff=diff(text,w);s.phase=(typeof s.retypeOnMiss==='boolean'?s.retypeOnMiss:state.settings.retypeOnMiss)?'retype':'feedback';}
- if(!p.mastered){s.queue=s.queue.filter(item=>item!==w);s.queue.splice(Math.min(1,s.queue.length),0,w);}
+ PracticeOrder.answer(s.practiceOrder,w,!p.mastered,!ok);
+ if(!p.mastered){s.queue=s.queue.filter(item=>item!==w);s.queue.push(w);}
  save();return{ok,type,typed:String(text),word:w,diff:diff(text,w)};
 }
 function retype(s,text){
