@@ -92,13 +92,13 @@ const themePreference = (() => {
  </section>
  <section class="workspace-section stack" aria-label="Generate sentences and audio"><h2>Sentences and audio</h2><p id="workspace-settings-summary" class="hint"></p><p class="hint">One button creates missing examples, fill-in-the-blank sentences, and their audio at this set's reading grade. Existing wording and recordings are kept. Review the results below before sharing.</p><div id="workspace-generation-slot"></div></section>
  <div id="workspace-mode-slot" class="workspace-section"></div>
+ <div id="workspace-share-slot" class="workspace-section"></div>
  <details id="workspace-vocabulary" class="workspace-section"><summary>Sentences & pronunciation <span id="workspace-vocabulary-summary" class="hint">Optional</span></summary><div class="workspace-vocabulary-body stack">
   <div class="workspace-approval-bar"><p id="workspace-review-count" class="hint" role="status" tabindex="-1"></p><button id="workspace-approve-all" type="button">Approve all</button></div>
   <details><summary>More review actions</summary><div class="actions"><button id="workspace-prepare-spelling" type="button" class="secondary">Prepare spelling sentences</button><button id="workspace-edit-vocabulary" type="button" class="secondary">Edit vocabulary</button></div></details>
   <details><summary>Image display</summary><div class="stack"><p id="images-storage-usage" class="hint" role="status"></p><label for="images-display">Show images in</label><select id="images-display"><option value="practice">Study and vocabulary practice</option><option value="study">Study only</option><option value="hidden">Hide images</option></select><label class="checkline"><input id="images-tests" type="checkbox"> Also allow images in formal vocabulary tests</label><p class="hint">Images stay hidden during spelling. Save privately, then update the student link to share changes.</p></div></details><div id="workspace-generated-list" class="stack" aria-label="Generated vocabulary and recordings"></div>
   <div id="workspace-review" hidden aria-label="Vocabulary review"></div>
  </div></details>
- <div id="workspace-share-slot" class="workspace-section"></div>
  <p id="workspace-status" class="status" role="status"></p>
 </section>
 <dialog id="tools-dialog" class="tools-dialog" aria-labelledby="tools-title"><div class="tools-panel">
@@ -216,20 +216,14 @@ const themePreference = (() => {
   <div id="teacher-draft-form" class="stack">
    <div id="teacher-draft-intro"><h2>Vocabulary preparation</h2><p class="hint">Generate drafts when you are ready. Review and approve vocabulary before sharing.</p></div>
    <p id="teacher-settings-status" class="status" role="status"></p><p id="teacher-selection" class="hint"></p>
-   <div id="ai-context-wrap"><label for="ai-context">Textbook context (optional)</label><textarea id="ai-context" rows="2" maxlength="800" aria-describedby="ai-context-help"></textarea><p id="ai-context-help" class="hint">Paste a short excerpt to help AI use the right meaning. Leave out student information.</p></div>
+   <div id="ai-context-wrap"><label for="ai-context">Textbook context (optional)</label><textarea id="ai-context" rows="2" maxlength="800" aria-describedby="ai-context-help"></textarea><p id="ai-context-help" class="hint">Paste a short excerpt to help AI use the right meaning. Leave out student information.</p><label for="ai-sense">Intended meaning (optional)</label><input id="ai-sense" maxlength="160"></div>
    <details id="workspace-vocabulary-settings"><summary>Adjust vocabulary settings</summary><div class="stack">
    <div class="settings teacher-fields">
     <div><label for="ai-grade">Reading grade</label><input id="ai-grade" type="number" min="1" max="12" value="5"></div>
     <div><label for="ai-sentences">Practice sentences per word</label><input id="ai-sentences" type="number" min="1" max="5" value="1"></div>
     <div><label for="ai-examples">Examples per word</label><select id="ai-examples"><option selected>1</option><option>2</option></select></div>
    </div>
-   <details><summary>More drafting options for this set</summary><div><label for="ai-dialect">Spelling dialect</label><select id="ai-dialect"><option value="original">Keep original spelling</option><option value="american">American English</option><option value="british">British English</option><option value="canadian">Canadian English</option></select></div><div><label for="ai-sense">Intended meaning (optional)</label><input id="ai-sense" maxlength="160"></div><div class="settings teacher-checkboxes">
-    <label class="checkline"><input type="checkbox" id="ai-esl" checked> Use plain English in definitions</label>
-    <label class="checkline"><input type="checkbox" id="ai-distractors" checked> Write incorrect choices for tests</label>
-    <label class="checkline"><input type="checkbox" id="ai-explanations" checked> Explain the answers</label>
-    <label class="checkline"><input type="checkbox" id="ai-reuse" checked> Reuse matching approved vocabulary</label>
-    <label class="checkline"><input type="checkbox" id="ai-only-missing" checked> Skip words with vocabulary</label>
-   </div></details>
+   <p class="hint">Original spelling is kept. Definitions use plain English.</p>
    </div></details>
    <div class="actions"><button type="button" id="ai-generate">Generate sentences and audio</button></div>
   </div>
@@ -252,11 +246,10 @@ const themePreference = (() => {
   <p id="ai-publish-status" class="status" role="status"></p>
   <div id="ai-link-actions" class="section stack" hidden>
    <div id="ai-share-audio" class="stack" hidden><p id="ai-audio-status" class="hint" role="status"></p><div class="actions"><button type="button" id="ai-prepare-audio" class="secondary" hidden>Retry practice audio</button></div></div>
-   <div><label for="ai-student-link">Student link</label><input id="ai-student-link" type="url" readonly></div>
-   <div class="actions"><button type="button" id="ai-share" disabled>Copy student link</button><button type="button" id="ai-qr" class="ghost" disabled>Show QR code</button></div>
+   <div><label for="ai-student-link">Student link</label><div class="student-link-row"><input id="ai-student-link" type="url" readonly><button type="button" id="ai-share" aria-label="Copy student link" disabled>Copy</button></div></div>
+   <div class="actions"><button type="button" id="ai-qr" class="ghost" disabled>Show QR code</button></div>
    <div id="ai-qr-result" hidden></div>
   </div>
-  <details id="ai-publish-options"><summary>Vocabulary reuse</summary><label class="checkline"><input id="ai-publish-cache" type="checkbox"> Let WordLab reuse approved definitions and sentences in future AI drafts</label><p id="ai-publish-cache-help" class="hint"></p></details>
  </div>
  <section id="teacher-private-audio" class="tool-section stack" hidden aria-labelledby="teacher-private-audio-title"><h2 id="teacher-private-audio-title">Prepared recordings</h2><p id="teacher-private-audio-status" class="hint" role="status"></p><ul id="teacher-recordings" class="recording-list"></ul><button id="teacher-retry-audio" type="button" class="secondary">Retry missing recordings</button></section>
   <details id="teacher-operations" class="section"><summary>Invitations, service settings, and class access</summary><div class="stack">

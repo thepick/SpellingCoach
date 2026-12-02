@@ -183,7 +183,9 @@ body[data-entry=teacher] #setup-set-summary { margin: 0; }
 #prepare-share-screen .teacher-checkboxes { align-items: start; }
 #prepare-share-screen .teacher-checkboxes label { align-items: baseline; margin: 0; }
 #prepare-share-screen .teacher-checkboxes input { flex: none; margin: 0; }
-#prepare-share-screen label:has(#ai-only-missing) { display: none; }
+.student-link-row { display: flex; align-items: stretch; gap: .5rem; }
+.student-link-row input { flex: 1; min-width: 0; }
+.student-link-row button { flex: none; width: auto; margin: 0; min-height: 44px; }
 #prepare-share-screen #teacher-job textarea { min-height: 3.5rem; }
 #workspace-audio-slot { padding-top: .75rem; }
 #workspace-audio-slot #teacher-private-audio-title { font-size: 1rem; margin: 0; }

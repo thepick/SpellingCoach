@@ -3,6 +3,21 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 
+test('the inline Copy action copies the published link and recovers clipboard denial',async()=>{
+ const h=harness();
+ h.run("sharing={list,records};$('shared-retype').checked=true;ai.published='https://site.test/practice/#pack=pack';ai.publishedListId=list.id;ai.publishedUpdatedAt=list.updatedAt;ai.publishedMode='spelling';ai.publishedHints=true;ai.publishedRetype=true;ai.publishedVariants=false;let copied='';copy=async text=>{copied=text;return true};renderSharing()");
+ assert.equal(h.nodes.get('ai-share').hidden,false);assert.equal(h.nodes.get('ai-publish').hidden,true);
+ await h.nodes.get('ai-share').onclick();assert.equal(h.run('copied'),'https://site.test/practice/#pack=pack');
+ assert.match(h.nodes.get('ai-publish-status').textContent,/copied/);
+ h.run("copy=async()=>{throw Error('Denied')}");await h.nodes.get('ai-share').onclick();
+ assert.equal(h.nodes.get('ai-student-link').selected,true);assert.match(h.nodes.get('ai-publish-status').textContent,/copy it manually/);
+});
+
+test('late Copy completion cannot announce an old account link in a new workspace',async()=>{
+ const h=harness();h.run("sharing={list,records};ai.published='https://site.test/#pack=pack';ai.publishedListId=list.id;let release;copy=()=>new Promise(resolve=>release=resolve);$('ai-share').disabled=false;let copying=$('ai-share').onclick();ai.token='other-account';$('ai-publish-status').textContent='New account';release(true)");
+ await h.run('copying');assert.equal(h.nodes.get('ai-publish-status').textContent,'New account');
+});
+
 test('a sharing blocker opens its exact approved word even when another word is a draft',async()=>{
  const h=harness(),opened=[];
  h.context.openVocabularyEditor=async(...args)=>{opened.push(args);return true;};
@@ -14,7 +29,7 @@ test('a sharing blocker opens its exact approved word even when another word is 
 function harness(){
  const nodes=new Map(), stored=new Map();
  const node=()=>({value:'',checked:false,hidden:false,disabled:false,dataset:{},textContent:'',open:false,
-  addEventListener(){},setAttribute(){},replaceChildren(){},append(){},focus(){},querySelector(){return node();},close(){this.open=false;},showModal(){this.open=true;}});
+  addEventListener(){},setAttribute(){},replaceChildren(){},append(){},focus(){this.focused=true;},select(){this.selected=true;},querySelector(){return node();},close(){this.open=false;},showModal(){this.open=true;}});
  const context=vm.createContext({spellingModel:require('../src/spelling.js'),GenerationSettings:require('../src/generation-settings.js'),SharedReview:require('../src/shared-review.js'),
   URL,URLSearchParams,console,setTimeout:()=>0,clearTimeout(){},entryPage:'teacher',
   LOCAL_PREVIEW_KEY:'wordlab.local-preview',editorInline:false,isVocabularyDraft:row=>row.vocabulary && row.vocabulary.status!=='approved',
@@ -67,6 +82,7 @@ test('publish and local student preview use the same explicit per-link rules',as
  const body=JSON.parse(h.run('JSON.stringify(body)'));
  assert.equal(body.retypeOnMiss,false);assert.equal(body.allowVariants,true);
  assert.deepEqual(preview.practice,{mode:body.mode,allowHints:body.allowHints,retypeOnMiss:body.retypeOnMiss,allowVariants:body.allowVariants});
+ assert.equal(Object.hasOwn(body,'cacheSettings'),false);
  assert.equal(h.run('ai.publishedRetype'),false);assert.equal(h.run('ai.publishedVariants'),true);
  h.nodes.get('shared-retype').checked=true;h.nodes.get('shared-retype').onchange();
  assert.equal(h.nodes.get('ai-link-actions').hidden,false);
@@ -209,6 +225,7 @@ test('current links use one Copy action, while private edits retain the publishe
  await h.nodes.get('ai-publish').onclick();assert.equal(h.run('copies'),1);
  h.run("list.name='Private revision';list.updatedAt='changed';renderSharing()");
  assert.equal(h.nodes.get('ai-publish').textContent,'Update student link');
+ assert.equal(h.nodes.get('ai-publish').hidden,false);
  assert.equal(h.nodes.get('ai-link-actions').hidden,false);
  assert.equal(h.nodes.get('workspace-unshared').hidden,false);
  assert.match(h.nodes.get('ai-student-link').value,/#pack=pack/);

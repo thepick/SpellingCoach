@@ -4,6 +4,21 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const Settings=require('../src/generation-settings.js');
 
+test('ordinary drafting fixes the simplified options even for an older nondefault set',()=>{
+ const h=harness();h.run("let list={id:'set',generationSettings:{...GenerationSettings.defaults(7),dialect:'british',esl:false,distractors:true,explanations:true,reuseApproved:false,sense:'preserved meaning'}};state.lists=[list];hydrateGenerationSettings(list)");
+ assert.equal(h.run("readGenerationForm('ai').dialect"),'original');
+ assert.equal(h.run("readGenerationForm('ai').esl"),true);
+ assert.equal(h.run("readGenerationForm('ai').distractors"),false);
+ assert.equal(h.run("readGenerationForm('ai').explanations"),false);
+ assert.equal(h.run("readGenerationForm('ai').reuseApproved"),true);
+ assert.equal(h.run("readGenerationForm('ai').sense"),'preserved meaning');
+ assert.equal(h.run('list.generationSettings.dialect'),'british');
+ h.run("writeGenerationForm('ai',GenerationSettings.defaults(3))");
+ assert.equal(h.run('aiSettings().readingLevel'),7);
+ assert.equal(h.run('aiSettings().dialect'),'original');
+ assert.equal(h.run('aiSettings().explanations'),false);
+});
+
 function harness(){
  const node=()=>({value:'',checked:false,textContent:'',dataset:{},hidden:false,setAttribute(){},replaceChildren(){},append(){}});
  const elements=new Map(), context=vm.createContext({ensureTeacherImages:async()=>{},renderQuestionImage(){},renderStudyImage(){},resetMediaUI(){},GenerationSettings:Settings,URL,URLSearchParams,console,setTimeout,clearTimeout,entryPage:'teacher',now:()=> 'now',
@@ -136,18 +151,6 @@ test('offline signed-in teachers can reach prepare and student links without tea
  assert.equal(h.elements.get('teacher-operations').hidden,true);
 });
 
-test('contextual vocabulary stays out of optional shared reuse without blocking student links',()=>{
- const h=harness();
- h.run("ai.teacher.isAdmin=true;state.lists=[{id:'set',generationSettings:GenerationSettings.defaults(5)}]");
- assert.equal(h.run('sharedDraftCacheSettings(true).readingLevel'),5);
- h.run("state.lists[0].generationSettings.context='Chapter example'");
- assert.equal(h.run('sharedDraftCacheSettings(true)'),undefined);
- h.run("state.lists[0].generationSettings.context='';state.lists[0].generationSettings.sense='A particular meaning'");
- assert.equal(h.run('sharedDraftCacheSettings(true)'),undefined);
- h.run("state.lists[0].generationSettings.sense='';ai.teacher.isAdmin=false");
- assert.equal(h.run('sharedDraftCacheSettings(true)'),undefined);
-});
-
 test('a GET started during a pending preset PUT cannot overwrite its committed result',async()=>{
  const h=harness();
  h.run("$('preset-grade').value='6';writeGenerationForm('preset',{...GenerationSettings.defaults(6),practiceSentences:4});let releasePut,releaseGet;service=async(path,options)=>{if(options.method==='PUT'){await new Promise(resolve=>releasePut=resolve);return {presets:{'6':options.body.settings}};}await new Promise(resolve=>releaseGet=resolve);return {presets:GenerationSettings.presets()};};let put=saveTeacherPreset();let get=loadTeacherPreferences();releasePut()");
@@ -179,15 +182,12 @@ test('invalid per-set controls block paid generation instead of silently using o
  assert.equal(h.elements.get('teacher-settings-status').textContent,'');
 });
 
-test('a new owner student link requires recordings, while contextual cache reuse remains optional',()=>{
+test('a new owner student link requires recordings and still accepts intended meaning',()=>{
  const h=harness();
  h.context.SharedReview={sharingContent:()=>({ready:true,words:[{word:'atom',vocabulary:{status:'approved'}}],approved:['atom'],drafts:[],missing:[]})};
  h.run("ai.teacher.isAdmin=true;ai.config={dictationEnabled:false};state.lists=[{id:'set',words:['atom'],generationSettings:GenerationSettings.defaults(5)}];sharing={list:state.lists[0],records:[{word:'atom',spelling:{sentence:'An atom is tiny.',pronunciation:''}}]};$('shared-mode').value='spelling';renderSharing()");
  assert.equal(h.elements.get('ai-publish').disabled,true);
  assert.match(h.elements.get('ai-publish-readiness').textContent,/Connect OpenRouter/);
- h.run("ai.config.dictationEnabled=true;state.lists[0].audioStatus={recordings:[{key:'0-s',status:'ready'}]};state.lists[0].generationSettings.sense='a particular meaning';$('ai-publish-cache').checked=true;renderSharing()");
- assert.equal(h.elements.get('ai-publish-cache').disabled,true);
- assert.equal(h.elements.get('ai-publish-cache').checked,false);
+ h.run("ai.config.dictationEnabled=true;state.lists[0].audioStatus={recordings:[{key:'0-s',status:'ready'}]};state.lists[0].generationSettings.sense='a particular meaning';renderSharing()");
  assert.equal(h.elements.get('ai-publish').disabled,false);
- assert.match(h.elements.get('ai-publish-cache-help').textContent,/still create/);
 });

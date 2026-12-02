@@ -45,6 +45,7 @@ function completeSentenceDraft(row, generated) {
 }
 const generationFields = {readingLevel:'grade',practiceSentences:'sentences',exampleSentences:'examples',
  reuseApproved:'reuse',esl:'esl',distractors:'distractors',explanations:'explanations',dialect:'dialect',context:'context',sense:'sense'};
+const normalDraftingOptions={dialect:'original',esl:true,distractors:false,explanations:false,reuseApproved:true};
 
 function writeGenerationForm(prefix,settings) {
  for (const [key,suffix] of Object.entries(generationFields)) {
@@ -54,8 +55,9 @@ function writeGenerationForm(prefix,settings) {
  }
 }
 function readGenerationForm(prefix,preset=false) {
- const value={};
+ const value=prefix==='ai'?{...normalDraftingOptions}:{};
  for (const [key,suffix] of Object.entries(generationFields)) {
+  if(Object.hasOwn(value,key))continue;
   const input=$(prefix+'-'+(prefix==='ai'?suffix:key));
   value[key]=['reuseApproved','esl','distractors','explanations'].includes(key)?!!input?.checked:
    ['readingLevel','practiceSentences','exampleSentences'].includes(key)?Number(input?.value):input?.value || '';
@@ -99,7 +101,7 @@ function validateGenerationForm(report=false) {
    problem={input,message:label+' must be plain text without angle brackets or control characters, up to '+max+' characters.'};break;
   }
  }
- if (!problem && !readGenerationForm('ai')) problem={input:$('ai-dialect'),message:'Choose a valid spelling dialect and generation settings.'};
+ if (!problem && !readGenerationForm('ai')) problem={input:$('ai-grade'),message:'Check the reading grade and sentence settings.'};
  $('teacher-settings-status').textContent=problem?.message || '';
  if (problem) { problem.input?.setCustomValidity?.(problem.message);if(report)problem.input?.reportValidity?.(); }
  return !problem;
@@ -236,8 +238,6 @@ function renderSetWorkspace() {
  $('ai-prepare-audio').hidden=true;
  $('ai-retry-words').hidden=true;
  $('ai-resume').hidden=true;
- $('ai-only-missing').checked=true;
- $('ai-only-missing').disabled=true;
  $('ai-share-audio').hidden=!ai.audioStatus || ai.audioStatus.ready===ai.audioStatus.total;
  renderWorkspaceVocabulary();
 }
@@ -499,13 +499,6 @@ async function flushWorkspaceWords() {
 function initTeacherViewNavigation() {
  for (const view of ['setup','presets','prepare','share','administration']) $('teacher-nav-'+view).onclick=()=>showTeacherTools(view);
 }
-function sharedDraftCacheSettings(reuse) {
- if(sharing.records?.some(row=>row.image))return undefined;
- if (!reuse || !ai.teacher?.isAdmin) return undefined;
- const settings=GenerationSettings.validate(selectedList()?.generationSettings) || GenerationSettings.defaults();
- return settings.context || settings.sense ? undefined : settings;
-}
-
 function teacherStorageKey() {
  return 'spell.teacher:' + encodeURIComponent(ai.root) + ':' + encodeURIComponent(ai.teacher.id);
 }
@@ -1042,7 +1035,7 @@ async function jobAction(action) {
 
 function aiSettings() {
  if (!validateGenerationForm(true)) throw Error($('teacher-settings-status').textContent);
- const settings = GenerationSettings.validate(selectedList()?.generationSettings) || readGenerationForm('ai') || GenerationSettings.defaults();
+ const settings = {...(GenerationSettings.validate(selectedList()?.generationSettings) || readGenerationForm('ai')),...normalDraftingOptions};
  if (ai.role !== 'teacher') {settings.context='';settings.sense='';}
  return settings;
 }
@@ -1143,10 +1136,10 @@ function renderSharing() {
  $('ai-publish-review').textContent = drafts.length ? 'Review drafts' : 'Add vocabulary';
  $('ai-publish-readiness').hidden = false;
  $('ai-share-help').hidden = hasLink;
- $('ai-publish').hidden = false;
+ $('ai-publish').hidden = hasLink;
  $('ai-publish').textContent=hasLink?'Copy student link':existingLink?'Update student link':'Create student link';
  $('ai-publish').disabled = hasLink ? publishing : !shareReady;
- $('ai-share').hidden=hasLink;
+ $('ai-share').hidden=false;
  $('workspace-unshared').hidden=!existingLink || hasLink;
  $('workspace-unshared').textContent='Changes not shared yet. Students still use the last published version.';
  const audioStatus = existingLink && ai.audioStatus;
@@ -1157,12 +1150,6 @@ function renderSharing() {
  $('ai-preview').textContent=hasLink?'Preview shared set':'Preview draft (device voice)';
  $('ai-preview').disabled = workspaceSavePending() || !!lookupProblem || (entryPage === 'teacher' ? !info?.ready || publishing : !hasLink || !!pending);
  $('ai-link-actions').hidden = !existingLink;
- $('ai-publish-options').hidden = !ai.teacher?.isAdmin || !ai.config.draftingAvailable;
- const settings=GenerationSettings.validate(sharing.list?.generationSettings);
- const contextual=!!(settings?.context || settings?.sense);
- $('ai-publish-cache').disabled=contextual;
- if(contextual)$('ai-publish-cache').checked=false;
- $('ai-publish-cache-help').textContent=contextual ? 'This set’s context or intended meaning stays out of the shared drafting cache. You can still create its student link.' : 'Optionally contribute approved vocabulary for reuse in other sets.';
  $('ai-student-link').value = existingLink ? ai.published : '';
  $('ai-share').disabled = !existingLink || waitingForAudio;
  $('ai-qr').disabled = !existingLink || waitingForAudio;
@@ -1519,7 +1506,7 @@ function initTeacher() {
    renderWorkspaceVocabulary();
    const records = ai.role === 'teacher' ? await loadVocabulary(list) : selectedRecords();
    if(ai.token!==token || state!==owner || selectedList()!==list || list.updatedAt!==request.stamp || list.packVersion!==request.version || workspaceSavePending())return;
-   const words=(ai.role==='teacher' || $('ai-only-missing').checked ? records.filter(needsSentences) : records).map(row=>row.word);
+   const words=records.filter(needsSentences).map(row=>row.word);
    if(ai.role==='teacher') {
     await autosaveTeacherSet(list);
     if(ai.token!==token || state!==owner || selectedList()!==list || list.updatedAt!==request.stamp || list.packVersion!==request.version || workspaceSavePending())return;
@@ -1581,7 +1568,7 @@ function initTeacher() {
   if(publishing || lookupProblem) {if(lookupProblem)status.textContent=lookupProblem;return;}
   const generation=(ai.linkGeneration || 0)+1;ai.linkGeneration=generation;
   const options=linkPracticeOptions(), {mode,allowHints,retypeOnMiss,allowVariants}=options;
-  const reuse = $('ai-publish-cache').checked, {root, token} = ai, owner=state;
+  const {root, token} = ai, owner=state;
   publishing = true; renderSharing();
   status.textContent = 'Creating student link…';
   try {
@@ -1596,9 +1583,8 @@ function initTeacher() {
    if(mode!=='vocabulary' && records.some(row=>!row.spelling))throw Error('Prepare a spelling sentence for every word before sharing.');
    if (!info.ready) throw Error('Review the vocabulary before creating a student link, or choose Spelling.');
    const pack = outputPack(list, info.words);
-   const cacheSettings = pack.words.some(row => row.vocabulary) ? sharedDraftCacheSettings(reuse) : undefined;
    const {pack: published, audioStatus} = await service('/admin/publish', {root, token, method: 'POST',
-    body: {pack, mode, allowHints,retypeOnMiss,allowVariants, visibility: 'public', cacheSettings}, requestId: newListId()});
+    body: {pack, mode, allowHints,retypeOnMiss,allowVariants, visibility: 'public'}, requestId: newListId()});
    if (ai.token !== token || ai.linkGeneration!==generation || state!==owner || selectedList()!==list) return;
    if (list.updatedAt !== stamp) throw Error('The set changed while creating the link. Create it again for the current version.');
    if(!linkOptionsMatch(options))throw Error('Student rules changed while creating the link. Update the link again with the current choices.');
@@ -1621,7 +1607,13 @@ function initTeacher() {
   } finally { publishing = false; renderSharing(); }
  };
  $('ai-share').onclick = teacherAction(async () => {
-  $('ai-publish-status').textContent = await copy(ai.published) ? 'Student link copied.' : ai.published;
+  const link=ai.published,token=ai.token,owner=state,list=sharing.list;
+  if(!link || ai.publishedListId!==list?.id || $('ai-share').disabled)return;
+  let copied=false;
+  try {copied=await copy(link);} catch(error) {}
+  if(state!==owner || ai.token!==token || sharing.list!==list || ai.published!==link)return;
+  $('ai-publish-status').textContent=copied?'Student link copied.':'Copy did not work. The student link is selected; copy it manually.';
+  if(!copied){$('ai-student-link').focus();$('ai-student-link').select();}
  });
  $('ai-prepare-audio').onclick = async () => {
   const {published, token, root} = ai;
