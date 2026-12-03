@@ -6,7 +6,7 @@ const Dictation = require('../src/dictation.js');
 const GenerationSettings = require('../src/generation-settings.js');
 
 const app = fs.readFileSync('src/app.js', 'utf8').replace('// BUILD:MODULES', () =>
- ['state', 'dictation-ui','word-list-import','word-list-upload'].map(name => fs.readFileSync('src/' + name + '.js', 'utf8')).join('\n'));
+ ['library','library-ui','state', 'dictation-ui','word-list-import','word-list-upload'].map(name => fs.readFileSync('src/' + name + '.js', 'utf8')).join('\n'));
 const submitEvent = {preventDefault(){}};
 
 function openApp({entry = 'offline', settings = {}, version = 2, recording, history = [{attempts:4}]} = {}) {

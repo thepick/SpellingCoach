@@ -1291,6 +1291,7 @@ function initCoach() {
  };
  $('offline-download').hidden = location.protocol === 'file:';
  initTeacher();
+ if(typeof initLibraryUI==='function')initLibraryUI();
  initDictation();
  initSharedReview();
 }

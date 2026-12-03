@@ -436,7 +436,7 @@ test('actual built owner login opens a signed-in workspace without module orderi
  assert.equal(page.elements.get('teacher-workspace-actions').hidden,false);
  assert.equal(page.elements.get('teacher-open-invitations').hidden,false);
  assert.equal(page.elements.get('teacher-operations').hidden,true);
- assert.deepEqual(calls.map(url=>new URL(url).pathname),['/api/admin/access','/api/teacher/profile','/api/teacher/sets','/api/teacher/preferences']);
+ assert.deepEqual(calls.map(url=>new URL(url).pathname),['/api/admin/access','/api/teacher/profile','/api/teacher/sets','/api/teacher/preferences','/api/teacher/library']);
  assert.ok(calls.every(url=>url.startsWith('http://127.0.0.1:8765/')));
  page.elements.get('teacher-workspace-logout').click();
  assert.equal(page.elements.get('teacher-login').disabled,false);

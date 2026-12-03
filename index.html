@@ -544,7 +544,7 @@ details > summary { cursor: pointer; }
    <div><label for="speech-rate">Local playback speed <span id="rate-label">0.85</span></label><input id="speech-rate" aria-describedby="device-rate-help" type="range" min="0.5" max="1.2" step="0.05"><div id="device-rate-help" class="hint">Changes device speech and recordings saved on this device, including local Paul clips. Use Listen slowly for shared recordings.</div></div>
   </div><div class="actions"><button id="preview-voice" class="ghost small">Preview device voice</button></div></div><div class="actions"><a id="offline-download" href="WordLab%20v0.2.0.html" download>Download offline app</a></div>
  </details>
- <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build 334e7d3759c4</span></div><button id="done-tools">Close</button></div>
+ <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build b5d408089f75</span></div><button id="done-tools">Close</button></div>
 </div></dialog><dialog id="create-list-dialog" class="tools-dialog create-list-dialog" aria-labelledby="create-list-title"><form id="create-list-form" class="tools-panel create-list-form"><div class="tools-heading"><h1 id="create-list-title">Create a word list</h1><p id="create-list-intro" class="subhead">Give your list a name, then add or import the words to practice.</p></div><div class="stack"><div><label for="create-list-name">Name</label><input id="create-list-name" type="text" maxlength="80" autocomplete="off" placeholder="For example, Week 3 spelling" required autofocus></div><div id="create-list-grade-field"><label for="create-list-grade">Grade preset for this new set</label><select id="create-list-grade"><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5" selected>Grade 5</option><option value="6">Grade 6</option><option value="7">Grade 7</option><option value="8">Grade 8</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select><p class="hint">Copies your grade defaults into this set. You can adjust them in Prepare &amp; share.</p></div><div><label for="create-list-words">Words or phrases</label><textarea id="create-list-words" spellcheck="false" placeholder="because&#10;different&#10;important" aria-describedby="create-list-help" required></textarea><div id="create-list-help" class="hint">Enter up to 200 words or phrases, one per line. Repeated words are removed.</div></div></div><details id="word-list-upload" hidden>
  <summary>Upload word list</summary>
  <div class="stack">
@@ -4935,6 +4935,116 @@ function cleanLibraryState(value){
  }catch{const error=Error('Saved folder organization needs recovery.');error.libraryState=true;throw error;}
 }
 
+let libraryEpoch=0;
+let libraryRuntime={epoch:0,chain:Promise.resolve(),ready:false,busy:0,loading:null,proposal:null,view:'folder',folderId:null,query:'',checkedLocalIds:new Set(),message:'',restoredServer:null};
+function libraryEnabled(){return entryPage!=='student' && !sharedReview && (ai.role==='teacher' && !!ai.token || entryPage==='offline' && !ai.token);}
+function libraryStandalone(){return entryPage==='offline' && !ai.token;}
+function libraryScope(){return {owner:state,token:ai.token,root:ai.root,runtime:libraryRuntime};}
+function libraryActive(scope){return state===scope.owner && ai.token===scope.token && ai.root===scope.root && libraryRuntime===scope.runtime;}
+function resetLibraryRuntime(){libraryRuntime={epoch:++libraryEpoch,chain:Promise.resolve(),ready:false,busy:0,loading:null,proposal:null,view:'folder',folderId:null,query:'',checkedLocalIds:new Set(),message:'',restoredServer:null};}
+function libraryMessage(text){libraryRuntime.message=text;const node=$('library-status');if(node)node.textContent=text;}
+function libraryResponse(response){
+ if(!response || !Number.isSafeInteger(response.revision) || response.revision<0)throw Error('The service returned invalid folder organization.');
+ return {revision:response.revision,library:Library.validate(response.library)};
+}
+function adoptLibrary(response){
+ const parsed=libraryResponse(response);state.library={...state.library,snapshot:parsed.library,revision:parsed.revision,authority:'server'};libraryRuntime.ready=true;
+ if(!save())libraryMessage('Folders saved on the server. Browser caching failed; reconnect before organizing again after a reload.');
+ if(libraryRuntime.folderId && !parsed.library.folders.some(f=>f.id===libraryRuntime.folderId)){libraryRuntime.folderId=null;libraryRuntime.view='folder';}
+}
+function queueLibrary(work){
+ const scope=libraryScope(),runtime=scope.runtime;runtime.busy++;
+ const task=runtime.chain.catch(()=>{}).then(async()=>{if(!libraryActive(scope))return null;return work(scope);});
+ runtime.chain=task.catch(()=>{});
+ return task.finally(()=>{runtime.busy--;if(libraryActive(scope))renderLibrary();});
+}
+function loadTeacherLibrary(){
+ if(!libraryEnabled() || libraryStandalone())return Promise.resolve(null);
+ if(libraryRuntime.loading)return libraryRuntime.loading;
+ const runtime=libraryRuntime;
+ const task=queueLibrary(async scope=>{
+  try{
+   const response=libraryResponse(await service('/teacher/library',{root:scope.root,token:scope.token}));if(!libraryActive(scope))return null;
+   if(state.library.authority==='restored'){runtime.restoredServer=response;libraryMessage('Organization restored on this device. Review it before saving to this account.');return state.library;}
+   adoptLibrary(response);if(!runtime.proposal)libraryMessage('Folders are up to date.');return state.library;
+  }catch(error){if(libraryActive(scope)){runtime.ready=false;libraryMessage(error.status===404?'Folder organization requires the updated service. Cached folders are still available.':'Folders could not reload. '+error.message);}return null;}
+ });
+ runtime.loading=task;return task.finally(()=>{if(runtime.loading===task)runtime.loading=null;});
+}
+async function putLibrarySnapshot(scope,candidate,expectedRevision){
+ try{return libraryResponse(await service('/teacher/library',{root:scope.root,token:scope.token,method:'PUT',body:{expectedRevision,library:candidate}}));}
+ catch(error){
+  if(!libraryActive(scope))return null;
+  if(error.status && error.status!==409)throw error;
+  let current;
+  try{current=libraryResponse(await service('/teacher/library',{root:scope.root,token:scope.token}));}
+  catch{throw Error('Could not confirm the folder change. Reconnect and check before retrying.');}
+  if(!libraryActive(scope))return null;
+  if(Library.equal(current.library,candidate))return current;
+  if(state.library.authority==='restored')scope.runtime.restoredServer=current;else adoptLibrary(current);
+  throw Error('Folders changed in another browser. Review the current folders, then retry your change.');
+ }
+}
+function saveTeacherLibrary(operation){
+ return queueLibrary(async scope=>{
+  try{
+   if(!libraryEnabled())throw Error('Sign in to organize your sets.');
+   if(!libraryStandalone() && (!scope.runtime.ready || state.library.authority!=='server' || state.library.revision===null))throw Error('Reload folders, or finish reviewing restored organization, before making changes.');
+   if(!libraryStandalone() && typeof navigator!=='undefined' && navigator.onLine===false)throw Error('You are offline. Reconnect before changing folders.');
+   const candidate=Library.apply(state.library.snapshot,operation);
+   if(libraryStandalone()){
+    const previous=state.library;state.library={...previous,snapshot:candidate};if(!save()){state.library=previous;throw Error('Browser storage could not save this folder change.');}
+   }else{
+    const response=await putLibrarySnapshot(scope,candidate,state.library.revision);if(!response || !libraryActive(scope))return false;adoptLibrary(response);
+   }
+   scope.runtime.proposal=null;libraryMessage('Folder organization saved.');return true;
+  }catch(error){if(libraryActive(scope)){scope.runtime.proposal=operation;libraryMessage(error.message);}return false;}
+ });
+}
+function libraryDestination(){return libraryRuntime.view==='folder'?libraryRuntime.folderId:null;}
+function rememberPlacement(list,folderId){
+ if(!libraryEnabled())return true;
+ const previous=state.library.pendingPlacements;state.library.pendingPlacements=[...previous.filter(p=>p.localId!==list.id),{localId:list.id,folderId}];
+ if(!save()){state.library.pendingPlacements=previous;libraryMessage('Browser storage could not preserve the folder destination. Export your set and retry saving.');return false;}return true;
+}
+async function placeCreatedSets(lists,folderId){
+ if(!lists.length || !libraryEnabled())return true;const scope=libraryScope();
+ const eligible=libraryStandalone()?lists:lists.filter(l=>Number.isSafeInteger(l.remoteVersion) && l.remoteVersion>0 && !l.remoteConflict);
+ if(!eligible.length){libraryMessage('Set saved on this device. Save it privately before retrying folder placement.');return false;}
+ const placed=await saveTeacherLibrary({type:'moveSets',setIds:eligible.map(librarySetId),folderId});
+ if(!libraryActive(scope))return false;
+ if(placed){const ids=new Set(eligible.map(l=>l.id));state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>!ids.has(p.localId));save();renderLibrary();}
+ else libraryMessage('Set saved; folder placement needs retry. '+libraryRuntime.message);
+ return placed && eligible.length===lists.length;
+}
+async function finishCreatedSet(list,folderId){
+ const scope=libraryScope();if(!rememberPlacement(list,folderId))return {contentSaved:false,placementSaved:false};
+ let submitted;
+ try{
+  submitted=outputPack(list,await loadVocabulary(list));if(!libraryActive(scope))return {contentSaved:false,placementSaved:false};
+  if(!libraryStandalone())await autosaveTeacherSet(list);
+ }catch(error){
+  if(!libraryActive(scope))return {contentSaved:false,placementSaved:false};
+  let confirmed=false;
+  try{const saved=await service('/teacher/sets/'+encodeURIComponent(submitted.id),{root:scope.root,token:scope.token});if(!libraryActive(scope))return {contentSaved:false,placementSaved:false};confirmed=JSON.stringify(saved.pack)===JSON.stringify(submitted);if(confirmed){list.remoteVersion=saved.pack.version;list.packId=saved.pack.id;save();}}
+  catch{}
+  if(!confirmed){libraryMessage('Set saved on this device; private save needs retry. '+error.message);return {contentSaved:false,placementSaved:false};}
+  libraryMessage('Set saved privately; recordings may need retry. '+error.message);
+ }
+ if(!libraryActive(scope))return {contentSaved:false,placementSaved:false};
+ return {contentSaved:true,placementSaved:await placeCreatedSets([list],folderId)};
+}
+async function selectLibrarySet(localId){
+ const scope=libraryScope();if(typeof leaveTeacherSetWorkspace==='function' && !await leaveTeacherSetWorkspace()){$('list-select').value=listId;return false;}
+ if(!libraryActive(scope) || !state.lists.some(l=>l.id===localId))return false;
+ listId=localId;renderSetup();status('');return true;
+}
+function initLibraryUI(){
+ if(entryPage==='student')return;
+ window.addEventListener('focus',()=>{if(document.visibilityState!=='hidden' && !libraryRuntime.proposal && !libraryRuntime.busy)void loadTeacherLibrary();});
+}
+function renderLibrary(){}
+
 const MAX_IMPORT = 64 * 1024 * 1024;
 let storageIssue = '';
 const LEGACY_BACKUP_KEY = 'spell.state.v1.backup';
@@ -6457,6 +6567,7 @@ function initCoach() {
  };
  $('offline-download').hidden = location.protocol === 'file:';
  initTeacher();
+ if(typeof initLibraryUI==='function')initLibraryUI();
  initDictation();
  initSharedReview();
 }
@@ -7455,6 +7566,7 @@ function renderTeacherProfile(profile) {
 }
 
 function resetTeacherWorkspace() {
+ if(typeof resetLibraryRuntime==='function')resetLibraryRuntime();
  if(typeof resetWordListUpload==='function')resetWordListUpload();
  resetMediaUI();
  clearTimeout(workspaceSaveTimer);workspaceEdit=null;pendingGeneration=null;
@@ -7556,9 +7668,17 @@ async function deleteTeacherSet(list) {
  const {root,token} = ai, owner = state;
  await (teacherSaves.get(list.id) || Promise.resolve()).catch(()=>{});
  if (ai.token !== token || state !== owner) return false;
- try { await service('/teacher/sets/'+encodeURIComponent(list.packId || list.id),{root,token,method:'DELETE'}); }
- catch (error) { if (error.status !== 404) throw error; }
- return ai.token === token && state === owner;
+ const remove=async()=>{
+  try {
+   const response=await service('/teacher/sets/'+encodeURIComponent(list.packId || list.id),{root,token,method:'DELETE'});
+   if(ai.token!==token || state!==owner)return false;
+   if(response.library && typeof adoptLibrary==='function' && state.library.authority!=='restored')adoptLibrary(response.library);
+  }catch(error){if(error.status!==404)throw error;}
+  if(ai.token!==token || state!==owner)return false;
+  if(state.library){delete state.library.snapshot.placements[librarySetId(list)];state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>p.localId!==list.id);}
+  return true;
+ };
+ return typeof queueLibrary==='function' ? queueLibrary(remove) : remove();
 }
 
 async function restoreTeacherGeneration(reference) {
@@ -7751,6 +7871,7 @@ function initTeacherAccounts() {
    }
   } finally { restoringTeacherSets = false; }
   renderSetup(); renderPrivateAudio(); watchPrivateAudio();
+  if(typeof loadTeacherLibrary==='function')await loadTeacherLibrary();
   $('tools-recovery-status').textContent = 'Saved server copies reloaded.';
   } catch(error) { $('tools-recovery-status').textContent=error.message; }
  };
@@ -8378,6 +8499,7 @@ function initTeacher() {
    ai.config = config; await classStore.put(CLASS_RECOVERY,{root,token:response.token}).catch(()=>{});
   }
   if (request !== teacherLoginRequest || ai.token !== response.token) return;
+  if(role==='teacher' && typeof loadTeacherLibrary==='function')await loadTeacherLibrary();
   const reference = JSON.parse(localStorage.getItem(generationStorageKey()) || 'null');
   try { await restoreTeacherGeneration(reference); }
   catch (error) { if (ai.token === response.token) teacherStatus('Previous job could not be reopened. '+error.message); }

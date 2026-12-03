@@ -668,6 +668,7 @@ function renderTeacherProfile(profile) {
 }
 
 function resetTeacherWorkspace() {
+ if(typeof resetLibraryRuntime==='function')resetLibraryRuntime();
  if(typeof resetWordListUpload==='function')resetWordListUpload();
  resetMediaUI();
  clearTimeout(workspaceSaveTimer);workspaceEdit=null;pendingGeneration=null;
@@ -769,9 +770,17 @@ async function deleteTeacherSet(list) {
  const {root,token} = ai, owner = state;
  await (teacherSaves.get(list.id) || Promise.resolve()).catch(()=>{});
  if (ai.token !== token || state !== owner) return false;
- try { await service('/teacher/sets/'+encodeURIComponent(list.packId || list.id),{root,token,method:'DELETE'}); }
- catch (error) { if (error.status !== 404) throw error; }
- return ai.token === token && state === owner;
+ const remove=async()=>{
+  try {
+   const response=await service('/teacher/sets/'+encodeURIComponent(list.packId || list.id),{root,token,method:'DELETE'});
+   if(ai.token!==token || state!==owner)return false;
+   if(response.library && typeof adoptLibrary==='function' && state.library.authority!=='restored')adoptLibrary(response.library);
+  }catch(error){if(error.status!==404)throw error;}
+  if(ai.token!==token || state!==owner)return false;
+  if(state.library){delete state.library.snapshot.placements[librarySetId(list)];state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>p.localId!==list.id);}
+  return true;
+ };
+ return typeof queueLibrary==='function' ? queueLibrary(remove) : remove();
 }
 
 async function restoreTeacherGeneration(reference) {
@@ -964,6 +973,7 @@ function initTeacherAccounts() {
    }
   } finally { restoringTeacherSets = false; }
   renderSetup(); renderPrivateAudio(); watchPrivateAudio();
+  if(typeof loadTeacherLibrary==='function')await loadTeacherLibrary();
   $('tools-recovery-status').textContent = 'Saved server copies reloaded.';
   } catch(error) { $('tools-recovery-status').textContent=error.message; }
  };
@@ -1591,6 +1601,7 @@ function initTeacher() {
    ai.config = config; await classStore.put(CLASS_RECOVERY,{root,token:response.token}).catch(()=>{});
   }
   if (request !== teacherLoginRequest || ai.token !== response.token) return;
+  if(role==='teacher' && typeof loadTeacherLibrary==='function')await loadTeacherLibrary();
   const reference = JSON.parse(localStorage.getItem(generationStorageKey()) || 'null');
   try { await restoreTeacherGeneration(reference); }
   catch (error) { if (ai.token === response.token) teacherStatus('Previous job could not be reopened. '+error.message); }
