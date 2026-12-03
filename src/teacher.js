@@ -299,8 +299,16 @@ function renderWorkspaceAudio() {
   const editor=spellingAudioControls(row,list);editor.className='audio-term-editor';editor.id='audio-editor-'+index;editor.open=expanded.has(word);
   edit.className='ghost small audio-edit';edit.textContent='Edit audio';edit.setAttribute('aria-label','Edit audio for '+word);edit.setAttribute('aria-expanded',String(editor.open));
   edit.setAttribute('aria-controls',editor.id);
-  editor.ontoggle=()=>edit.setAttribute('aria-expanded',String(editor.open));
-  edit.onclick=()=>{editor.open=true;editor.querySelector('textarea').focus();};
+  const updateToggle=()=>{edit.textContent=editor.open?'Close audio':'Edit audio';edit.setAttribute('aria-label',edit.textContent+' for '+word);edit.setAttribute('aria-expanded',String(editor.open));};
+  editor.ontoggle=updateToggle;updateToggle();
+  edit.onclick=()=>{
+   if(editor.open){
+    const key=JSON.stringify([list.id,word]),draft=spellingDrafts.has(key);
+    if(draft && !confirm('Discard unfinished audio edits for '+word+'? Choose Cancel to keep editing.'))return;
+    spellingDrafts.delete(key);editor.open=false;updateToggle();edit.focus();
+    if(draft){workspaceAudioSnapshot='';renderWorkspaceAudio();renderSharing();}
+   }else {editor.open=true;updateToggle();editor.querySelector('textarea').focus();}
+  };
   line.append(name,status,listen,edit);item.append(line,editor);
   if(audio.clip?.error){const error=document.createElement('p');error.className='hint';error.textContent=audio.clip.error;item.append(error);}
   const picture=document.createElement('details'),pictureTitle=document.createElement('summary');pictureTitle.textContent=row.image?'Picture attached':'Add picture (optional)';picture.append(pictureTitle,imageEditControls(row,list));picture.className='audio-term-picture';editor.append(picture);

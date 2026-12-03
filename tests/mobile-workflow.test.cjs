@@ -233,6 +233,15 @@ test('polling keeps the audio editor focused before its first keystroke',()=>{
  assert.equal(host.children[0],card);assert.equal(h.context.document.activeElement,input);
 });
 
+test('the direct audio control closes its editor and canceling discard keeps unfinished text',()=>{
+ const h=cards(),card=h.get('workspace-audio-list').children[0],button=card.children[0].children[3],editor=card.children[1];
+ button.onclick();assert.equal(editor.open,true);button.onclick();assert.equal(editor.open,false);
+ button.onclick();const input=editor.querySelector('textarea');input.value='Unfinished correction';input.oninput();
+ h.context.confirm=()=>false;button.onclick();assert.equal(editor.open,true);assert.equal(input.value,'Unfinished correction');
+ h.context.confirm=()=>true;button.onclick();assert.equal(h.run('spellingDrafts.size'),0);
+ assert.equal(h.get('workspace-audio-list').children[0].children[1].open,false);
+});
+
 
 test('discard resets its form even while another row has unsaved spelling changes',()=>{
  const h=cards(),host=h.get('workspace-audio-list');
