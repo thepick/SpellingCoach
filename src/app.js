@@ -312,11 +312,15 @@ $('split-list').onclick=async()=>{
  }catch(error){editorStatus(error.message);}
 };
 function removeLocalSet(list){
- if(state.library){delete state.library.snapshot.placements[librarySetId(list)];state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>p.localId!==list.id);}
+ const keys=['lists','progress','history','learning','familiar','learningHistory','library'],previous=new Map(keys.map(key=>[key,{present:Object.hasOwn(state,key),value:state[key]}])),selection=state.settings.selected,previousListId=listId;
+ for(const key of ['progress','history','learning','familiar'])if(state[key])state[key]=Object.assign(Object.create(null),state[key]);
+ state.settings.selected=Object.assign(Object.create(null),selection);
+ if(state.library){state.library={...state.library,snapshot:{...state.library.snapshot,placements:{...state.library.snapshot.placements}},pendingPlacements:state.library.pendingPlacements.filter(p=>p.localId!==list.id)};delete state.library.snapshot.placements[librarySetId(list)];}
  state.lists=state.lists.filter(row=>row.id!==list.id);delete state.settings.selected[list.id];clearListLearningData(state,list.id);
  if(listId===list.id)listId=state.lists[0]?.id || '';
+ if(!save()){for(const [key,snapshot] of previous){if(snapshot.present)state[key]=snapshot.value;else delete state[key];}state.settings.selected=selection;listId=previousListId;return false;}
  if(typeof libraryRuntime!=='undefined')libraryRuntime.checkedLocalIds.delete(list.id);
- const saved=save();if(saved){clearParkedActivity(list.id);removeVocabulary(list);}return saved;
+ clearParkedActivity(list.id);removeVocabulary(list);return true;
 }
 $('delete-list').onclick=async()=>{
  if(typeof libraryRuntime!=='undefined' && libraryRuntime.deleting)return;

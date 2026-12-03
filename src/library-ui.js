@@ -312,8 +312,10 @@ async function deleteLibrarySelection(){
    if(!libraryActive(scope))return false;
    libraryMessage('Deleting sets… '+deleted+' of '+lists.length+' deleted.');renderLibrary();
    if(!await deleteTeacherSet(list) || !libraryActive(scope))return false;
-   deleted++;runtime.checkedLocalIds.delete(list.id);
-   if(!removeLocalSet(list))throw Error('Browser storage could not save deletion cleanup. Reload before continuing; server deletions remain applied.');
+   if(!libraryStandalone())deleted++;
+   if(!removeLocalSet(list))throw Error(libraryStandalone()?'Browser storage could not save deletion. The set and its selection were kept. Reload before continuing.':'Browser storage could not save deletion cleanup. Reload before continuing; server deletions remain applied.');
+   if(libraryStandalone())deleted++;
+   runtime.checkedLocalIds.delete(list.id);
   }
   libraryMessage(deleted+' selected set'+(deleted===1?'':'s')+' deleted.');return true;
  }catch(error){if(libraryActive(scope))libraryMessage(deleted+' of '+lists.length+' sets deleted. Remaining sets are still selected. '+error.message);return false;}
