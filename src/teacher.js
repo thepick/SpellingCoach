@@ -1215,6 +1215,7 @@ function renderSharing() {
  const shareReady = !!info?.ready && sentenceReady && !publishing && !lookupProblem && audioReady && !sharing.list?.remoteConflict && !workspaceSavePending();
  const needsReview = !!info && mode !== 'spelling' && !info.ready;
  const existingLink=!!ai.published && ai.publishedListId===sharing.list?.id;
+ if(!existingLink) { $('ai-qr-result').replaceChildren(); $('ai-qr-result').hidden=true; }
  const hasLink = !lookupProblem && currentStudentLink();
  const legacyRules=existingLink && (typeof ai.publishedRetype!=='boolean' || typeof ai.publishedVariants!=='boolean');
  $('ai-publish-readiness').textContent = sharing.list?.remoteConflict ? 'This set has a version conflict. Export a backup, then use Tools → Recover saved sets. Your published link is unchanged.' : workspaceApproval ? 'Approving vocabulary…' : workspaceSavePending() ? 'Save or discard unfinished word and pronunciation edits before sharing this set.' : lookupProblem || (!sharing.list ? 'Create or select a set first.' :
@@ -1365,7 +1366,7 @@ async function showTeacherTools(view = 'tools') {
     if(typeof practice.allowVariants==='boolean')$('shared-variants').checked=practice.allowVariants;
    }
    current.linkLoaded=true;current.linkLookup='ready';
-   Object.assign(ai, {published:publicPackLink(id, root), publishedListId:list.id, publishedMode:practice.mode,
+   Object.assign(ai, {published:publicPackLink(id, root), publishedName:remote.name, publishedListId:list.id, publishedMode:practice.mode,
     publishedHints:practice.allowHints,publishedRetype:practice.retypeOnMiss,publishedVariants:practice.allowVariants,
     publishedUpdatedAt:JSON.stringify(local)===JSON.stringify(remote)?list.updatedAt:null, audioStatus});
    renderSharing();
@@ -1702,6 +1703,7 @@ function initTeacher() {
    if(!linkOptionsMatch(options))throw Error('Student rules changed while creating the link. Update the link again with the current choices.');
    if ((list.packVersion || 0) < published.version) { list.packVersion = published.version; save(); }
    ai.published = publicPackLink(published.id, root);
+   ai.publishedName = pack.name;
    ai.publishedListId = list.id;
    ai.publishedMode = mode;
    ai.publishedHints = allowHints;
@@ -1770,11 +1772,16 @@ function initTeacher() {
   } catch (error) { $('ai-publish-status').textContent = error.message; }
  };
  $('ai-qr').onclick = teacherAction(async () => {
+  if(!ai.published || ai.publishedListId!==sharing.list?.id || $('ai-qr').disabled)return;
   const box = $('ai-qr-result');
   const image = document.createElement('img');
-  image.alt = 'QR code for the student link';
-  image.src = packQRCode(ai.published);
-  box.replaceChildren(image);
+  image.alt = 'QR code for ' + ai.publishedName;
+  image.src = packQRCode(ai.published, ai.publishedName);
+  const download = document.createElement('a');
+  download.href = image.src;
+  download.download = 'wordlab-qr.png';
+  download.textContent = 'Download QR image';
+  box.replaceChildren(image, download);
   box.hidden = false;
  });
  $('ai-usage').onclick = teacherAction(async () => {
@@ -1840,9 +1847,38 @@ function initTeacher() {
  });
 
 }
-function packQRCode(value) {
+function packQRCode(value, name) {
+ const title = String(name || '').replace(/\s+/g, ' ').trim();
+ if(!title || title.length>120)throw Error('The shared set name is unavailable. Reopen Prepare & share and try again.');
  const qr = qrcode(0, 'M');
  qr.addData(value);
  qr.make();
- return qr.createDataURL(5, 20);
+ const moduleSize=8, quiet=4*moduleSize, size=qr.getModuleCount()*moduleSize;
+ const canvas=document.createElement('canvas'), context=canvas.getContext('2d');
+ if(!context)throw Error('Your browser could not create the QR image. Copy the student link instead.');
+ const width=Math.max(480,size+2*quiet), padding=32, lineHeight=40;
+ const font='600 32px Arial, sans-serif';
+ context.font=font;
+ const lines=[];
+ let line='';
+ for(const word of title.split(' ')) {
+  if(line && context.measureText(line+' '+word).width<=width-2*padding) {line+=' '+word;continue;}
+  if(line) {lines.push(line);line='';}
+  for(const character of word) {
+   if(line && context.measureText(line+character).width>width-2*padding) {lines.push(line);line='';}
+   line+=character;
+  }
+ }
+ if(line)lines.push(line);
+ const header=padding+lines.length*lineHeight;
+ canvas.width=width;canvas.height=header+size+2*quiet;
+ context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
+ context.fillStyle='#111';context.font=font;context.textAlign='center';context.textBaseline='top';
+ lines.forEach((text,index)=>context.fillText(text,width/2,padding+index*lineHeight));
+ const left=Math.floor((width-size)/2), top=header+quiet;
+ context.fillStyle='#000';
+ for(let row=0;row<qr.getModuleCount();row++)for(let column=0;column<qr.getModuleCount();column++) {
+  if(qr.isDark(row,column))context.fillRect(left+column*moduleSize,top+row*moduleSize,moduleSize,moduleSize);
+ }
+ return canvas.toDataURL('image/png');
 }
