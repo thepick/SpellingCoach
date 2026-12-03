@@ -916,13 +916,14 @@ export class VocabularyService {
     if (pathname === '/api/access' && method === 'POST') return json(await this.login(request, false));
     const imageResponse=await this.media.route(request);
     if(imageResponse)return imageResponse;
-    const teacherRoute = pathname.match(/^\/api\/teacher\/(login|accept|profile|keys|testkeys|preferences|sets|wordlist)(?:\/([^/]{1,288})(?:\/(retry|audio)(?:\/(\d{1,3}-(?:s|[ve]\d)))?)?)?$/);
+    const teacherRoute = pathname.match(/^\/api\/teacher\/(login|accept|profile|keys|testkeys|preferences|sets|wordlist|library)(?:\/([^/]{1,288})(?:\/(retry|audio)(?:\/(\d{1,3}-(?:s|[ve]\d)))?)?)?$/);
     if (teacherRoute) {
       let [,action,id,operation,prompt] = teacherRoute;
       if (id) { try { id = decodeURIComponent(id); } catch { notFound(); } if (!shortId(id)) notFound(); }
       if (['login','accept'].includes(action) && method === 'POST' && !id) return json(await this.accounts.access(request,await bodyOf(request,2048),action === 'accept'));
       const identity = await this.principal(request);
       if (identity.role !== 'teacher') fail(403,'forbidden','Teacher access is required.');
+      if(action==='library' && !id && ['GET','PUT'].includes(method))return Response.json(method==='GET'?this.accounts.getLibrary(identity):this.accounts.saveLibrary(identity,await bodyOf(request,1048576)),{headers:{'Cache-Control':'no-store'}});
       if (action === 'wordlist' && method === 'POST' && !id) return json(await extractWordList(this,identity,await bodyOf(request,1500000)));
       if (action === 'profile' && method === 'GET' && !id) return json(this.accounts.profile(identity));
       if (action === 'keys' && method === 'PUT' && !id) return json(await this.accounts.updateKeys(identity,await bodyOf(request,2048)));
@@ -934,13 +935,14 @@ export class VocabularyService {
         const record = this.accounts.readSet(identity.teacherId,id);
         if (!record) notFound();
         if (!operation && method === 'DELETE') {
-          this.atomic(() => {
+          const library=this.atomic(() => {
             if (!this.accounts.unchanged(identity)) fail(409,'account_changed','Your account changed. Reload and try again.');
             this.sql.exec('DELETE FROM teacher_audio_queue WHERE owner = ? AND id = ?',identity.teacherId,id);
             this.sql.exec('DELETE FROM teacher_sets WHERE owner = ? AND id = ?',identity.teacherId,id);
+            return this.accounts.removeSetPlacement(identity,id);
           });
           await this.scheduleAudio();
-          return json({deleted:true});
+          return json({deleted:true,library});
         }
         if (operation === 'retry' && method === 'POST') return json(await this.accounts.retry(identity,id));
         if (operation === 'audio' && prompt && method === 'PUT') return json(await this.accounts.importAudio(identity,id,prompt,request));

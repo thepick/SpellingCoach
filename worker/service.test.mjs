@@ -10,6 +10,34 @@ import { ApiError } from './validation.mjs';
 import Learning from '../src/learning.js';
 
 const secret = 'admin-secret-for-local-tests-only-128';
+
+test('private libraries start empty, use independent CAS, and never generate content',async()=>{
+ const f=fixture();const read=await f.call('GET','/teacher/library');assert.equal(read.status,200);assert.deepEqual(read.data,{revision:0,library:{v:1,folders:[],placements:{}}});
+ const library={v:1,folders:[{id:'f_class',parentId:null,name:'IP5/9 English'},{id:'f_unit',parentId:'f_class',name:'Unit 4'}],placements:{}};
+ const before=f.db.prepare('SELECT * FROM teacher_sets').all();
+ const saved=await f.call('PUT','/teacher/library',{expectedRevision:0,library});assert.equal(saved.status,200);assert.equal(saved.data.revision,1);
+ assert.equal((await f.call('PUT','/teacher/library',{expectedRevision:0,library})).status,409);
+ assert.equal((await f.call('PUT','/teacher/library',{expectedRevision:1,library})).data.revision,1);
+ assert.deepEqual(f.db.prepare('SELECT * FROM teacher_sets').all(),before);
+ assert.equal((await f.call('PUT','/teacher/library',{expectedRevision:1,library:{...library,placements:{foreign:'f_unit'}}})).status,400);
+ assert.equal((await f.call('PUT','/teacher/library',{expectedRevision:1,library:{...library,folders:[{id:'f_cycle',parentId:'f_cycle',name:'X'}]}})).status,400);
+ assert.equal((await f.call('GET','/teacher/library',undefined,'')).status,401);
+ const student=await f.createClass('library-student');assert.equal((await f.call('GET','/teacher/library',undefined,student)).status,403);
+ assert.equal((await f.call('PUT','/teacher/library',{expectedRevision:1,library,extra:'x'})).status,400);
+});
+
+test('set deletion atomically cleans membership, advances root deletion revision, and retains published packs',async()=>{
+ const f=fixture();const pack={kind:'spellingcoach-pack',v:1,id:'library-lesson',version:1,name:'Lesson',words:[{word:'cat',vocabulary:null}]};
+ assert.equal((await f.call('POST','/teacher/sets',{pack,expectedVersion:0})).status,200);
+ const library={v:1,folders:[{id:'f_unit',parentId:null,name:'Unit'}],placements:{'library-lesson':'f_unit'}};
+ assert.equal((await f.call('PUT','/teacher/library',{expectedRevision:0,library})).status,200);
+ const content=f.db.prepare('SELECT * FROM teacher_sets').all(),queue=f.db.prepare('SELECT * FROM teacher_audio_queue').all();
+ assert.equal((await f.call('PUT','/teacher/library',{expectedRevision:1,library:{...library,placements:{}}})).status,200);
+ assert.deepEqual(f.db.prepare('SELECT * FROM teacher_sets').all(),content);assert.deepEqual(f.db.prepare('SELECT * FROM teacher_audio_queue').all(),queue);
+ const removed=await f.call('DELETE','/teacher/sets/library-lesson');assert.equal(removed.status,200);assert.equal(removed.data.library.revision,3);assert.deepEqual(removed.data.library.library.placements,{});
+ assert.equal((await f.call('PUT','/teacher/library',{expectedRevision:2,library})).status,409);
+ assert.equal((await f.call('DELETE','/teacher/sets/library-lesson')).status,404);assert.equal((await f.call('GET','/teacher/library')).data.revision,3);
+});
 const origin = 'https://spellingcoach.mtomlinson.ca';
 const approved = (word) => ({
   word,

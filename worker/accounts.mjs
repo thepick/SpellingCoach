@@ -1,6 +1,7 @@
 import { ApiError, requireInput, shape, shortId, validatePack, parseSettings, DEFAULT_SETTINGS } from './validation.mjs';
 import Learning from '../src/learning.js';
 import Dictation from '../src/dictation.js';
+import Library from '../src/library.js';
 import { hasSpeechSignal } from './dictation.mjs';
 
 const encode = new TextEncoder();
@@ -34,6 +35,7 @@ export class TeacherAccounts {
       'CREATE TABLE IF NOT EXISTS teachers (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, value TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS invitations (id TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL, value TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS teacher_sets (owner TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY(owner,id))',
+      'CREATE TABLE IF NOT EXISTS teacher_libraries (owner TEXT PRIMARY KEY, revision INTEGER NOT NULL, value TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS teacher_audio (owner TEXT NOT NULL, key TEXT NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY(owner,key))',
       'CREATE TABLE IF NOT EXISTS teacher_audio_queue (owner TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL, due INTEGER, PRIMARY KEY(owner,id))'
     ]) service.sql.exec(sql);
@@ -41,6 +43,36 @@ export class TeacherAccounts {
 
   read(id) {
     return JSON.parse(this.s.one('SELECT value FROM teachers WHERE id = ?', id)?.value ?? 'null');
+  }
+
+  getLibrary(identity) {
+    const row=this.s.one('SELECT revision,value FROM teacher_libraries WHERE owner = ?',identity.teacherId);
+    return row ? {revision:row.revision,library:Library.validate(JSON.parse(row.value))} : {revision:0,library:Library.empty()};
+  }
+
+  writeLibrary(identity,library,revision) {
+    this.s.sql.exec('INSERT INTO teacher_libraries VALUES (?, ?, ?) ON CONFLICT(owner) DO UPDATE SET revision = excluded.revision, value = excluded.value',identity.teacherId,revision,JSON.stringify(library));
+    return {revision,library};
+  }
+
+  saveLibrary(identity,input) {
+    if(!shape(input,['expectedRevision','library']) || !Number.isSafeInteger(input.expectedRevision) || input.expectedRevision<0)fail(400,'library_invalid','Provide valid folder organization and its last saved revision.');
+    return this.s.atomic(()=>{
+      if(!this.unchanged(identity))fail(409,'account_changed','Your account changed. Sign in again.');
+      const current=this.getLibrary(identity);
+      if(current.revision!==input.expectedRevision)fail(409,'library_revision','Folder organization changed in another browser. Reload and review your change.');
+      let library;
+      try{library=Library.validate(input.library);}catch(error){fail(400,'library_invalid',error.message);}
+      const owned=new Set(this.s.rows('SELECT id FROM teacher_sets WHERE owner = ?',identity.teacherId).map(row=>row.id));
+      if(Object.keys(library.placements).some(id=>!owned.has(id)))fail(400,'library_invalid','A set is unavailable in this account. Reload saved sets and review the change.');
+      if(Library.equal(current.library,library))return current;
+      return this.writeLibrary(identity,library,current.revision+1);
+    });
+  }
+
+  removeSetPlacement(identity,setId) {
+    const current=this.getLibrary(identity);delete current.library.placements[setId];
+    return this.writeLibrary(identity,current.library,current.revision+1);
   }
 
   write(record) {
