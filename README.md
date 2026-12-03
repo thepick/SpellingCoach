@@ -63,6 +63,8 @@ In **Create a set** or **Edit words**, expand **Upload word list** to extract a 
 
 **Extract words** sends the source to Gemini 3.8 Flash through OpenRouter using that teacher's saved key and paid credits. Each retry may cost credits. Review the extracted draft against the screenshot, correct uncertain readings, then choose **Add words to list**. This only changes the editor draft; use **Create set** or **Save changes** to save. Existing student links update only through the usual explicit publishing action. Extraction removes workbook numbering and unrelated text, preserves term order and spelling, and rejects more than 200 terms rather than truncating. Screenshots are not saved with a set. Manual entry and the existing words-only CSV import remain available.
 
+Sentence generation saves completed drafts privately after each batch. If the provider imposes a cooldown, keep the tab open: WordLab waits for the server's retry interval and continues the same job with only unfinished words. Reopening and signing in restores that job and its saved progress. **Pause** stops automatic continuation; **Resume** continues the remaining work. Prepared recordings are reused, including an unchanged recording that finishes while another sentence batch updates the set. Student links still require an explicit update.
+
 ## Build and verify
 
 Use Node.js 24 or later.

@@ -94,7 +94,7 @@ const themePreference = (() => {
   <div class="row between"><h2 id="workspace-audio-title" tabindex="-1">Audio</h2><label class="audio-filter">Show<select id="workspace-audio-filter"><option value="all">All terms</option><option value="attention">Needs attention</option></select></label></div>
   <p id="audio-word-summary" class="hint" role="status"></p><p class="hint">Paul reads the word, a spelling sentence, then the word again. Listen to check pronunciation.</p>
   <div class="actions"><button id="workspace-prepare-spelling" type="button">Prepare missing sentences and audio</button><button id="workspace-retry-audio" type="button" class="secondary" hidden>Retry failed recordings</button><button id="workspace-fix-keys" type="button" class="secondary" hidden>Connect OpenRouter for recordings</button></div>
-  <p id="workspace-audio-progress" class="status" role="status"></p><div id="workspace-audio-list" class="audio-list"></div>
+  <p id="workspace-audio-progress" class="status" role="status"></p><div id="workspace-audio-job-actions"></div><div id="workspace-audio-list" class="audio-list"></div>
   <details id="workspace-audio-details"><summary>Recording details</summary><div id="workspace-audio-slot"></div></details>
  </section>
  <details id="workspace-vocabulary" class="workspace-section"><summary>Vocabulary &amp; pictures <span id="workspace-vocabulary-summary" class="hint">Optional</span></summary><div class="workspace-vocabulary-body stack">

@@ -351,7 +351,8 @@ export class VocabularyService {
       failedWords: words.filter((word) => word.status === 'failed').map((word) => word.word),
       definitions: job.definitions || [],
       ...(job.purpose ? {purpose:job.purpose} : {}),
-      ...(job.retryAt ? { retryAt: job.retryAt } : {}),
+      ...(job.retryAt ? { retryAt: job.retryAt, retryAfterMs:Math.max(0,job.retryAt-this.now()) } : {}),
+      ...(job.manualPause ? {manualPause:true} : {}),
       ...(job.message ? { message: job.message } : {})
     };
   }

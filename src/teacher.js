@@ -152,6 +152,7 @@ async function saveTeacherPreset() {
 function renderTeacherView(view) {
  if(view==='tools' && ai.role==='teacher' && ai.token)view='setup';
  const workspace = view === 'workspace';
+ if(!workspace && $('teacher-job-actions').parentElement!==$('teacher-job'))$('teacher-job').append($('teacher-job-actions'));
  const titles={settings:'Teacher settings',workspace:'Prepare & share',setup:'API keys',presets:'Grade defaults',prepare:'Prepare vocabulary',share:'Student link',administration:'Administration',tools:'Online teacher tools'};
  const list=selectedList();
  $('teacher-view-nav').hidden=entryPage!=='offline' || ai.role!=='teacher' || !ai.token;
@@ -222,7 +223,9 @@ function renderSetWorkspace() {
  const ownJob=ai.listId===list.id;
  const settled=ai.job?.status==='complete' && !ai.job.failedWords?.length;
  $('ai-progress').hidden=!ownJob || allApproved || settled;
- $('teacher-job-actions').hidden=!ownJob || !ai.job || allApproved || settled;
+ $('teacher-job-actions').hidden=!ownJob || !ai.job || allApproved && ai.job.purpose!=='spelling' || settled;
+ const jobActionsHost=ownJob && ai.job?.purpose==='spelling'?$('workspace-audio-job-actions'):$('teacher-job');
+ if($('teacher-job-actions').parentElement!==jobActionsHost)jobActionsHost.append($('teacher-job-actions'));
  $('ai-retry-words').disabled=!!pendingGeneration;
  const audio=list.audioStatus, audioRows=list.words.map((word,index)=>workspaceSpellingState(list,rows.find(row=>row.word===word) || {word},index));
  const ready=audioRows.filter(row=>row.label==='Ready').length;
@@ -245,7 +248,7 @@ function renderSetWorkspace() {
  $('teacher-retry-audio').hidden=!Array.isArray(list.archiveAudio) || !audio || audio.pending || audio.ready>=audio.total;
  $('ai-prepare-audio').hidden=true;
  $('ai-retry-words').hidden=true;
- $('ai-resume').hidden=true;
+ $('ai-resume').hidden=!(ownSpellingJob && ai.config.generationEnabled && ai.job?.status==='paused' && !jobCanContinue(ai.job));
  $('ai-share-audio').hidden=!ai.audioStatus || ai.audioStatus.ready===ai.audioStatus.total;
  renderWorkspaceVocabulary();
  renderWorkspaceAudio();
@@ -776,7 +779,7 @@ async function restoreTeacherGeneration(reference) {
  const job = await service('/jobs/'+encodeURIComponent(reference.id),{root,token});
  if (ai.token !== token || state !== owner) return;
  ai.listId = reference.listId; ai.autoApply = role === 'teacher'; ai.recoveringJob = true; applyJob(job);
- if (['ready','processing'].includes(job.status)) runJob().catch(error=>{if(ai.token===token)teacherStatus(error.message);});
+ if (jobCanContinue(job)) runJob().catch(error=>{if(ai.token===token)teacherStatus(error.message);});
  else if (role === 'teacher') await applyTeacherDrafts();
 }
 
@@ -1068,10 +1071,11 @@ function refreshTeacher() {
  $('teacher-selection').textContent = !list ? 'Create a set to draft vocabulary.' : !selected
   ? 'Add words to the set to draft vocabulary.' : selected + (selected === 1 ? ' word in ' : ' words in ') + list.name + '. Drafts save automatically; review them before sharing.';
  const active = ai.job && ['ready', 'processing', 'paused'].includes(ai.job.status);
+ const waiting=ai.job?.status==='paused' && jobCanContinue(ai.job);
  $('ai-generate').disabled = !!pendingGeneration || !canDraft || !selected || active;
  $('teacher-job-actions').hidden = !ai.job;
- $('ai-pause').hidden = !active || ai.job?.status === 'paused';
- $('ai-resume').hidden = !canDraft || ai.job?.status !== 'paused';
+ $('ai-pause').hidden = !active || ai.job?.status === 'paused' && !waiting;
+ $('ai-resume').hidden = !canDraft || ai.job?.status !== 'paused' || waiting;
  $('ai-cancel').hidden = !active;
  $('ai-apply').hidden = teacher || !ai.job?.words.length || ai.reviewDrafts === ai.job.words.length;
  $('ai-retry-words').hidden = !canDraft || active || !ai.job?.failedWords.length;
@@ -1080,10 +1084,12 @@ function refreshTeacher() {
  $('ai-drafting-controls').hidden = !ai.config.draftingAvailable;
  $('ai-stop').textContent = ai.config.generationEnabled ? 'Pause AI drafting' : 'Resume AI drafting';
  if (ai.job) {
-  const {counts, status: current, message, retryAt, failedWords} = ai.job;
+  const {counts, status: current, message, retryAt, failedWords, manualPause} = ai.job;
+  const waiting=current==='paused' && retryAt && !manualPause;
   $('ai-progress').textContent = counts.cached + counts.generated + ' of ' + counts.total + ' ready · ' +
-   counts.cached + ' cached · ' + counts.generated + ' generated · ' + counts.failed + ' failed · ' + current +
-   (message ? ' · ' + message : '') + (retryAt && retryAt > Date.now() ? ' Retry after ' + new Date(retryAt).toLocaleTimeString() + '.' : '') +
+   counts.cached + ' cached · ' + counts.generated + ' generated · ' + counts.failed + ' failed · ' + (waiting?'waiting to continue':current) +
+   (message ? ' · ' + message : '') + (waiting?' Completed words are saved. Continues automatically at '+new Date(retryAt).toLocaleTimeString()+'.':
+    retryAt && retryAt > Date.now() ? ' Retry after ' + new Date(retryAt).toLocaleTimeString() + '.' : '') +
    (failedWords?.length ? ' Failed: ' + failedWords.join(', ') + '.' : '');
  } else $('ai-progress').textContent = '';
  renderTeacherView($('teacher-dialog').dataset.view || 'setup');
@@ -1096,23 +1102,29 @@ function applyJob(job) {
  refreshTeacher();
 }
 
+function jobCanContinue(job) {
+ return ['ready','processing'].includes(job?.status) || job?.status==='paused' && Number.isFinite(job.retryAt) && job.retryAt>0 && !job.manualPause;
+}
 async function runJob() {
- const version = ++ai.generation, id = ai.job.id, token = ai.token, root = ai.root;
- while (version === ai.generation && ai.token === token && ['ready', 'processing'].includes(ai.job?.status)) {
-  const delay = ai.job.retryAt ? ai.job.retryAt - Date.now() : 0;
+ const version = ++ai.generation, id = ai.job.id, token = ai.token, root = ai.root, owner=state;
+ const current=()=>version===ai.generation && ai.token===token && ai.root===root && state===owner && ai.job?.id===id;
+ while (current() && jobCanContinue(ai.job)) {
+  if(ai.role==='teacher' && ai.autoApply)await applyTeacherDrafts();
+  if(!current())return;
+  const delay = Number.isFinite(ai.job.retryAfterMs) ? ai.job.retryAfterMs : ai.job.retryAt ? ai.job.retryAt - Date.now() : 0;
   if (delay > 0 || ai.job.status === 'processing') {
    await new Promise(resolve => setTimeout(resolve, Math.max(500, Math.min(delay, 5000))));
-   if (version !== ai.generation) return;
+   if (!current()) return;
    const snapshot = await service('/jobs/' + encodeURIComponent(id), {root, token});
-   if (version !== ai.generation) return;
+   if (!current()) return;
    applyJob(snapshot);
    continue;
   }
   const job = await service('/jobs/' + encodeURIComponent(id) + '/step', {root, token, method: 'POST'});
-  if (version !== ai.generation) return;
+  if (!current()) return;
   applyJob(job);
  }
- if (version === ai.generation && ai.token === token && ai.role === 'teacher' && ai.autoApply) await applyTeacherDrafts();
+ if (current() && ai.role === 'teacher' && ai.autoApply) await applyTeacherDrafts();
 }
 
 const teacherAction = task => async event => {

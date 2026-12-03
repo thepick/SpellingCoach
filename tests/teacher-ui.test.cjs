@@ -81,6 +81,73 @@ function savingHarness() {
   let list={id:'set-a',packVersion:1,updatedAt:'first',rows:[{word:'solid',vocabulary:null}]}; state.lists.push(list);`);
  return h;
 }
+function generationHarness() {
+ const h=savingHarness();
+ h.run(`wordKey=word=>word;Vocabulary={spelling:spellingModel};refreshTeacher=()=>{};
+  ai.generation=0;ai.autoApply=true;ai.listId=list.id;
+  list.rows=[{word:'solid',vocabulary:null},{word:'liquid',vocabulary:null}];
+  let firstWord={word:'solid',spelling:{sentence:'A solid holds its shape.',pronunciation:''}};
+  let secondWord={word:'liquid',spelling:{sentence:'A liquid can flow.',pronunciation:''}};
+  let job={id:'same-job',status:'ready',purpose:'spelling',words:[],counts:{total:2,generated:0,cached:0,failed:0,pending:2}};
+  ai.job=job;
+  saveVocabulary=async(target,rows,metadata)=>{target.rows=rows;Object.assign(target,metadata);savedCount++;};`);
+ return h;
+}
+test('generation saves each completed batch before dispatching the next one',async()=>{
+ const h=generationHarness();
+ h.run(`let requests=0,release;
+  service=async()=>{requests++;if(requests===1)return {...job,words:[firstWord]};await new Promise(resolve=>release=resolve);return {...job,status:'complete',words:[firstWord,secondWord]};};
+  let running=runJob();`);
+ await new Promise(resolve=>setImmediate(resolve));
+ try {assert.equal(h.run('list.rows[0].spelling?.sentence'),'A solid holds its shape.');}
+ finally {h.run('release()');await h.run('running');}
+ assert.equal(h.run('list.rows[1].spelling.sentence'),'A liquid can flow.');
+});
+test('a provider cooldown resumes the same job automatically and keeps its completed drafts',async()=>{
+ const h=generationHarness();
+ h.run(`let clock=1000,wakes=[],paths=[];Date={now:()=>clock};setTimeout=callback=>{wakes.push(callback);};
+  ai.job={...job,status:'paused',retryAt:2000,words:[firstWord]};
+  service=async path=>{paths.push(path);return path.endsWith('/step')?{...job,status:'complete',words:[firstWord,secondWord]}:ai.job;};let running=runJob();`);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(h.run('wakes.length'),1);
+ assert.equal(h.run('list.rows[0].spelling.sentence'),'A solid holds its shape.');
+ h.run('clock=2000;wakes.shift()()');await h.run('running');
+ assert.equal(h.run('ai.job.id'),'same-job');assert.equal(h.run('ai.job.status'),'complete');
+ assert(h.run("paths.every(path=>path.startsWith('/jobs/same-job'))"));
+ assert.equal(h.run("paths.filter(path=>path.endsWith('/step')).length"),1);
+ assert.equal(h.run('list.rows[1].spelling.sentence'),'A liquid can flow.');
+});
+test('reopening during a cooldown restores the saved job and continues only its remainder',async()=>{
+ const h=generationHarness();
+ h.run(`let clock=1000,wakes=[],paths=[];Date={now:()=>clock};setTimeout=callback=>{wakes.push(callback);};
+  let waiting={...job,status:'paused',retryAt:2000,words:[firstWord]};ai.job=null;
+  service=async path=>{paths.push(path);return path.endsWith('/step')?{...job,status:'complete',words:[firstWord,secondWord]}:waiting;};`);
+ await h.run("restoreTeacherGeneration({root:ai.root,role:'teacher',id:'same-job',listId:list.id})");
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(h.run('wakes.length'),1);assert.equal(h.run('list.rows[0].spelling.sentence'),'A solid holds its shape.');
+ h.run('clock=2000;wakes.shift()()');await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(h.run('ai.job.status'),'complete');assert(h.run("paths.every(path=>path.startsWith('/jobs/same-job'))"));
+ assert.equal(h.run('list.rows[1].spelling.sentence'),'A liquid can flow.');
+});
+test('manual pause and account switches stop automatic generation retries',async()=>{
+ const h=generationHarness();
+ h.run(`let clock=1000,wakes=[],dispatches=0;Date={now:()=>clock};setTimeout=callback=>{wakes.push(callback);};
+  ai.job={...job,status:'paused',manualPause:true,retryAt:2000,words:[firstWord]};
+  service=async()=>{dispatches++;throw Error('Must not dispatch');};`);
+ await h.run('runJob()');assert.equal(h.run('wakes.length'),0);assert.equal(h.run('dispatches'),0);
+ h.run("ai.job={...job,status:'paused',retryAt:2000,words:[firstWord]};let running=runJob();");
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(h.run('wakes.length'),1);
+ h.run("ai.token='other-account';clock=2000;wakes.shift()()");await h.run('running');assert.equal(h.run('dispatches'),0);
+});
+test('provider cooldown uses a server-relative delay when the browser clock is ahead',async()=>{
+ const h=generationHarness();
+ h.run(`let wakes=[],paths=[];Date={now:()=>61000};setTimeout=callback=>{wakes.push(callback);};
+  ai.job={...job,status:'paused',retryAt:2000,retryAfterMs:1000,words:[firstWord]};
+  service=async path=>{paths.push(path);return {...job,status:'complete',words:[firstWord,secondWord]};};let running=runJob();`);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(h.run('paths.length'),0);assert.equal(h.run('wakes.length'),1);
+ h.run('wakes.shift()()');await h.run('running');
+});
 
 test('private autosaves serialize revisions and keep the final recording status',async()=>{
  const h=savingHarness();

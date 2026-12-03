@@ -284,6 +284,12 @@ test('generation locks before loading and snapshots the selected set settings',a
  h.run("generationSettings.readingLevel=8;releases.forEach(resolve=>resolve())");
  await h.run('Promise.all([first,second])');assert.equal(h.run('posts'),1);assert.equal(h.run('sent.readingLevel'),4);
 });
+test('active spelling jobs keep their controls available when vocabulary is already approved',()=>{
+ const h=harness();
+ h.run(`records=[{word:'atom',vocabulary:{status:'approved'}}];sharing={list,records};$('prepare-share-screen').hidden=false;
+  ai.listId=list.id;ai.job={id:'job',purpose:'spelling',status:'paused',retryAt:Date.now()+10000};renderSetWorkspace();`);
+ assert.equal(h.nodes.get('teacher-job-actions').hidden,false);
+});
 
 test('switching sets during the generation read cancels before dispatch',async()=>{
  const h=harness();h.run("let release,posts=0;aiSettings=()=>({readingLevel:4});loadVocabulary=async()=>{await new Promise(resolve=>release=resolve);return records};service=async()=>{posts++;return {}};let pending=$('ai-generate').onclick()");

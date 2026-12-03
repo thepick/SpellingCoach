@@ -497,7 +497,7 @@ details > summary { cursor: pointer; }
   <div class="row between"><h2 id="workspace-audio-title" tabindex="-1">Audio</h2><label class="audio-filter">Show<select id="workspace-audio-filter"><option value="all">All terms</option><option value="attention">Needs attention</option></select></label></div>
   <p id="audio-word-summary" class="hint" role="status"></p><p class="hint">Paul reads the word, a spelling sentence, then the word again. Listen to check pronunciation.</p>
   <div class="actions"><button id="workspace-prepare-spelling" type="button">Prepare missing sentences and audio</button><button id="workspace-retry-audio" type="button" class="secondary" hidden>Retry failed recordings</button><button id="workspace-fix-keys" type="button" class="secondary" hidden>Connect OpenRouter for recordings</button></div>
-  <p id="workspace-audio-progress" class="status" role="status"></p><div id="workspace-audio-list" class="audio-list"></div>
+  <p id="workspace-audio-progress" class="status" role="status"></p><div id="workspace-audio-job-actions"></div><div id="workspace-audio-list" class="audio-list"></div>
   <details id="workspace-audio-details"><summary>Recording details</summary><div id="workspace-audio-slot"></div></details>
  </section>
  <details id="workspace-vocabulary" class="workspace-section"><summary>Vocabulary &amp; pictures <span id="workspace-vocabulary-summary" class="hint">Optional</span></summary><div class="workspace-vocabulary-body stack">
@@ -534,7 +534,7 @@ details > summary { cursor: pointer; }
    <div><label for="speech-rate">Local playback speed <span id="rate-label">0.85</span></label><input id="speech-rate" aria-describedby="device-rate-help" type="range" min="0.5" max="1.2" step="0.05"><div id="device-rate-help" class="hint">Changes device speech and recordings saved on this device, including local Paul clips. Use Listen slowly for shared recordings.</div></div>
   </div><div class="actions"><button id="preview-voice" class="ghost small">Preview device voice</button></div></div><div class="actions"><a id="offline-download" href="WordLab%20v0.2.0.html" download>Download offline app</a></div>
  </details>
- <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build 52126e0efe07</span></div><button id="done-tools">Close</button></div>
+ <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build 14ac0383b981</span></div><button id="done-tools">Close</button></div>
 </div></dialog><dialog id="create-list-dialog" class="tools-dialog create-list-dialog" aria-labelledby="create-list-title"><form id="create-list-form" class="tools-panel create-list-form"><div class="tools-heading"><h1 id="create-list-title">Create a word list</h1><p id="create-list-intro" class="subhead">Give your list a name, then add or import the words to practice.</p></div><div class="stack"><div><label for="create-list-name">Name</label><input id="create-list-name" type="text" maxlength="80" autocomplete="off" placeholder="For example, Week 3 spelling" required autofocus></div><div id="create-list-grade-field"><label for="create-list-grade">Grade preset for this new set</label><select id="create-list-grade"><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5" selected>Grade 5</option><option value="6">Grade 6</option><option value="7">Grade 7</option><option value="8">Grade 8</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select><p class="hint">Copies your grade defaults into this set. You can adjust them in Prepare &amp; share.</p></div><div><label for="create-list-words">Words or phrases</label><textarea id="create-list-words" spellcheck="false" placeholder="because&#10;different&#10;important" aria-describedby="create-list-help" required></textarea><div id="create-list-help" class="hint">Enter up to 200 words or phrases, one per line. Repeated words are removed.</div></div></div><details id="word-list-upload" hidden>
  <summary>Upload word list</summary>
  <div class="stack">
@@ -6849,6 +6849,7 @@ async function saveTeacherPreset() {
 function renderTeacherView(view) {
  if(view==='tools' && ai.role==='teacher' && ai.token)view='setup';
  const workspace = view === 'workspace';
+ if(!workspace && $('teacher-job-actions').parentElement!==$('teacher-job'))$('teacher-job').append($('teacher-job-actions'));
  const titles={settings:'Teacher settings',workspace:'Prepare & share',setup:'API keys',presets:'Grade defaults',prepare:'Prepare vocabulary',share:'Student link',administration:'Administration',tools:'Online teacher tools'};
  const list=selectedList();
  $('teacher-view-nav').hidden=entryPage!=='offline' || ai.role!=='teacher' || !ai.token;
@@ -6919,7 +6920,9 @@ function renderSetWorkspace() {
  const ownJob=ai.listId===list.id;
  const settled=ai.job?.status==='complete' && !ai.job.failedWords?.length;
  $('ai-progress').hidden=!ownJob || allApproved || settled;
- $('teacher-job-actions').hidden=!ownJob || !ai.job || allApproved || settled;
+ $('teacher-job-actions').hidden=!ownJob || !ai.job || allApproved && ai.job.purpose!=='spelling' || settled;
+ const jobActionsHost=ownJob && ai.job?.purpose==='spelling'?$('workspace-audio-job-actions'):$('teacher-job');
+ if($('teacher-job-actions').parentElement!==jobActionsHost)jobActionsHost.append($('teacher-job-actions'));
  $('ai-retry-words').disabled=!!pendingGeneration;
  const audio=list.audioStatus, audioRows=list.words.map((word,index)=>workspaceSpellingState(list,rows.find(row=>row.word===word) || {word},index));
  const ready=audioRows.filter(row=>row.label==='Ready').length;
@@ -6942,7 +6945,7 @@ function renderSetWorkspace() {
  $('teacher-retry-audio').hidden=!Array.isArray(list.archiveAudio) || !audio || audio.pending || audio.ready>=audio.total;
  $('ai-prepare-audio').hidden=true;
  $('ai-retry-words').hidden=true;
- $('ai-resume').hidden=true;
+ $('ai-resume').hidden=!(ownSpellingJob && ai.config.generationEnabled && ai.job?.status==='paused' && !jobCanContinue(ai.job));
  $('ai-share-audio').hidden=!ai.audioStatus || ai.audioStatus.ready===ai.audioStatus.total;
  renderWorkspaceVocabulary();
  renderWorkspaceAudio();
@@ -7473,7 +7476,7 @@ async function restoreTeacherGeneration(reference) {
  const job = await service('/jobs/'+encodeURIComponent(reference.id),{root,token});
  if (ai.token !== token || state !== owner) return;
  ai.listId = reference.listId; ai.autoApply = role === 'teacher'; ai.recoveringJob = true; applyJob(job);
- if (['ready','processing'].includes(job.status)) runJob().catch(error=>{if(ai.token===token)teacherStatus(error.message);});
+ if (jobCanContinue(job)) runJob().catch(error=>{if(ai.token===token)teacherStatus(error.message);});
  else if (role === 'teacher') await applyTeacherDrafts();
 }
 
@@ -7765,10 +7768,11 @@ function refreshTeacher() {
  $('teacher-selection').textContent = !list ? 'Create a set to draft vocabulary.' : !selected
   ? 'Add words to the set to draft vocabulary.' : selected + (selected === 1 ? ' word in ' : ' words in ') + list.name + '. Drafts save automatically; review them before sharing.';
  const active = ai.job && ['ready', 'processing', 'paused'].includes(ai.job.status);
+ const waiting=ai.job?.status==='paused' && jobCanContinue(ai.job);
  $('ai-generate').disabled = !!pendingGeneration || !canDraft || !selected || active;
  $('teacher-job-actions').hidden = !ai.job;
- $('ai-pause').hidden = !active || ai.job?.status === 'paused';
- $('ai-resume').hidden = !canDraft || ai.job?.status !== 'paused';
+ $('ai-pause').hidden = !active || ai.job?.status === 'paused' && !waiting;
+ $('ai-resume').hidden = !canDraft || ai.job?.status !== 'paused' || waiting;
  $('ai-cancel').hidden = !active;
  $('ai-apply').hidden = teacher || !ai.job?.words.length || ai.reviewDrafts === ai.job.words.length;
  $('ai-retry-words').hidden = !canDraft || active || !ai.job?.failedWords.length;
@@ -7777,10 +7781,12 @@ function refreshTeacher() {
  $('ai-drafting-controls').hidden = !ai.config.draftingAvailable;
  $('ai-stop').textContent = ai.config.generationEnabled ? 'Pause AI drafting' : 'Resume AI drafting';
  if (ai.job) {
-  const {counts, status: current, message, retryAt, failedWords} = ai.job;
+  const {counts, status: current, message, retryAt, failedWords, manualPause} = ai.job;
+  const waiting=current==='paused' && retryAt && !manualPause;
   $('ai-progress').textContent = counts.cached + counts.generated + ' of ' + counts.total + ' ready · ' +
-   counts.cached + ' cached · ' + counts.generated + ' generated · ' + counts.failed + ' failed · ' + current +
-   (message ? ' · ' + message : '') + (retryAt && retryAt > Date.now() ? ' Retry after ' + new Date(retryAt).toLocaleTimeString() + '.' : '') +
+   counts.cached + ' cached · ' + counts.generated + ' generated · ' + counts.failed + ' failed · ' + (waiting?'waiting to continue':current) +
+   (message ? ' · ' + message : '') + (waiting?' Completed words are saved. Continues automatically at '+new Date(retryAt).toLocaleTimeString()+'.':
+    retryAt && retryAt > Date.now() ? ' Retry after ' + new Date(retryAt).toLocaleTimeString() + '.' : '') +
    (failedWords?.length ? ' Failed: ' + failedWords.join(', ') + '.' : '');
  } else $('ai-progress').textContent = '';
  renderTeacherView($('teacher-dialog').dataset.view || 'setup');
@@ -7793,23 +7799,29 @@ function applyJob(job) {
  refreshTeacher();
 }
 
+function jobCanContinue(job) {
+ return ['ready','processing'].includes(job?.status) || job?.status==='paused' && Number.isFinite(job.retryAt) && job.retryAt>0 && !job.manualPause;
+}
 async function runJob() {
- const version = ++ai.generation, id = ai.job.id, token = ai.token, root = ai.root;
- while (version === ai.generation && ai.token === token && ['ready', 'processing'].includes(ai.job?.status)) {
-  const delay = ai.job.retryAt ? ai.job.retryAt - Date.now() : 0;
+ const version = ++ai.generation, id = ai.job.id, token = ai.token, root = ai.root, owner=state;
+ const current=()=>version===ai.generation && ai.token===token && ai.root===root && state===owner && ai.job?.id===id;
+ while (current() && jobCanContinue(ai.job)) {
+  if(ai.role==='teacher' && ai.autoApply)await applyTeacherDrafts();
+  if(!current())return;
+  const delay = Number.isFinite(ai.job.retryAfterMs) ? ai.job.retryAfterMs : ai.job.retryAt ? ai.job.retryAt - Date.now() : 0;
   if (delay > 0 || ai.job.status === 'processing') {
    await new Promise(resolve => setTimeout(resolve, Math.max(500, Math.min(delay, 5000))));
-   if (version !== ai.generation) return;
+   if (!current()) return;
    const snapshot = await service('/jobs/' + encodeURIComponent(id), {root, token});
-   if (version !== ai.generation) return;
+   if (!current()) return;
    applyJob(snapshot);
    continue;
   }
   const job = await service('/jobs/' + encodeURIComponent(id) + '/step', {root, token, method: 'POST'});
-  if (version !== ai.generation) return;
+  if (!current()) return;
   applyJob(job);
  }
- if (version === ai.generation && ai.token === token && ai.role === 'teacher' && ai.autoApply) await applyTeacherDrafts();
+ if (current() && ai.role === 'teacher' && ai.autoApply) await applyTeacherDrafts();
 }
 
 const teacherAction = task => async event => {

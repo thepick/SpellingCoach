@@ -341,6 +341,40 @@ test('429 pauses a job and preserves an already validated word after a partial r
   advance(20_000);
   assert.equal((await call('POST', path)).data.status, 'complete');
 });
+test('manual pause remains distinguishable from a provider cooldown with the same retry time',async()=>{
+ const f=fixture({},async()=>({records:[],rateLimited:true,retryInMs:20000}));
+ const created=await f.call('POST','/generate',{words:['textile']});const path='/jobs/'+created.data.id;
+ const waiting=(await f.call('POST',path+'/step')).data;assert.equal(waiting.status,'paused');assert(!waiting.manualPause);
+ assert.equal(waiting.retryAfterMs,20000);f.advance(1000);assert.equal((await f.call('GET',path)).data.retryAfterMs,19000);
+ const manual=(await f.call('POST',path+'/pause')).data;assert.equal(manual.manualPause,true);assert.equal(manual.retryAt,waiting.retryAt);
+ const resumed=(await f.call('POST',path+'/resume')).data;assert(!resumed.manualPause);assert.equal(resumed.retryAt,waiting.retryAt);
+});
+test('a 23-word preparation resumes its final two words without regenerating the completed 21',async()=>{
+ let produced=0,limited=false;const completed=[];
+ const f=fixture({},async({words})=>{
+  if(produced===21 && !limited){limited=true;return {records:[],rateLimited:true,retryInMs:20000};}
+  const batch=limited?words:words.slice(0,21-produced);completed.push(...batch);produced+=batch.length;
+  return {records:batch.map(word=>({word,sentence:'We can use '+word+' today.'})),tokens:100};
+ });
+ const words=Array.from({length:23},(_,i)=>'term'+i),input={words,purpose:'spelling'};
+ const created=await f.call('POST','/generate',input);const path='/jobs/'+created.data.id;let job=created.data;
+ for(let i=0;i<30 && job.status!=='paused';i++)job=(await f.call('POST',path+'/step')).data;
+ assert.equal(job.status,'paused');assert.equal(job.counts.generated,21);assert.equal(job.counts.pending,2);
+ const again=(await f.call('POST','/generate',input)).data;assert.equal(again.id,job.id);assert.equal(again.counts.generated,21);
+ await f.call('POST',path+'/resume');await f.call('POST',path+'/step');assert.equal(produced,21);
+ f.advance(20000);job=(await f.call('POST',path+'/step')).data;
+ assert.equal(job.status,'complete');assert.equal(job.counts.generated,23);assert.equal(completed.length,23);assert.deepEqual(new Set(completed),new Set(words));
+});
+test('a completed in-flight recording is reused after the next sentence batch changes the set version',async()=>{
+ let started,release,calls=0;const entered=new Promise(resolve=>started=resolve);
+ const f=fixture({},undefined,async()=>{calls++;if(calls===1){started();await new Promise(resolve=>release=resolve);}return audioFixture();});
+ const first=privatePack('incremental-audio',['cloth']);await f.call('POST','/teacher/sets',{pack:first,expectedVersion:0});
+ const pending=f.service.accounts.processQueue();await entered;
+ const next={...first,version:2,words:[...first.words,...privatePack('unused',['fabric']).words]};
+ assert.equal((await f.call('POST','/teacher/sets',{pack:next,expectedVersion:1})).status,200);
+ release();await pending;await f.service.accounts.processQueue();await f.service.accounts.processQueue();
+ assert.equal((await f.call('GET','/teacher/sets/'+first.id)).data.audioStatus.ready,2);assert.equal(calls,2);
+});
 
 test('approved public packs are versioned, validated, and reusable at zero provider cost', async () => {
   const { call } = fixture();

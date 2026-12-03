@@ -400,15 +400,20 @@ export class TeacherAccounts {
       else { prompt.status = 'failed'; }
     }
     if (!this.unchanged(identity)) { s.sql.exec('UPDATE teacher_audio_queue SET due = ? WHERE owner = ? AND id = ? AND version = ? AND due = ?',this.current(identity) ? s.now() : null,owner,id,version,lease); return; }
+    // A later draft batch can change the version while this unchanged prompt is recording.
+    if(generated && this.readSet(owner,id)?.recordings.some(r=>r.text===prompt.text && r.skill===prompt.skill)) {
+      const {bytes,provider,model,voice}=generated;
+      const cacheKey=JSON.stringify([prompt.skill,prompt.text,provider,model,voice]);
+      s.sql.exec('INSERT OR IGNORE INTO teacher_audio VALUES (?, ?, ?)',owner,cacheKey,bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+    }
     if (s.one('SELECT due FROM teacher_audio_queue WHERE owner = ? AND id = ? AND version = ?',owner,id,version)?.due !== lease) return;
     record = this.readSet(owner,id);
     if (record?.pack.version !== version) return;
     const current = record.recordings.find(r => r.key === prompt.key && r.text === prompt.text && r.skill === prompt.skill);
     if (!current) return;
     if (generated) {
-      const {bytes,provider,model,voice} = generated;
+      const {provider,model,voice} = generated;
       const cacheKey = JSON.stringify([prompt.skill,prompt.text,provider,model,voice]);
-      s.sql.exec('INSERT OR IGNORE INTO teacher_audio VALUES (?, ?, ?)',owner,cacheKey,bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
       Object.assign(current,{status:'ready',cacheKey,provider,voice}); delete current.error; delete current.errorCode;
     } else {
       Object.assign(current,{status:prompt.status,error:prompt.error,errorCode:prompt.errorCode});
