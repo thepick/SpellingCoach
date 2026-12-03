@@ -162,7 +162,8 @@ function openTermImport() {
  if($('tools-dialog').open)$('tools-dialog').close();
  const target=$('terms-target');target.replaceChildren();
  for(const [value,label]of [['new','Create a new set'],...state.lists.map(l=>[l.id,'Add to: '+l.name])]){const option=document.createElement('option');option.value=value;option.textContent=label;target.append(option);}
- termImport={owner:state,token:ai.token,scope:mediaScope(),rows:[],files:[],table:null};$('terms-name').value='Imported vocabulary';$('terms-preview').replaceChildren();$('terms-import-status').textContent='';$('terms-save').disabled=true;
+ termImport={owner:state,token:ai.token,scope:mediaScope(),folderId:typeof libraryDestination==='function'?libraryDestination():null,rows:[],files:[],table:null};$('terms-name').value='Imported vocabulary';$('terms-preview').replaceChildren();$('terms-import-status').textContent='';$('terms-save').disabled=true;
+ $('terms-folder').hidden=!libraryEnabled();$('terms-folder').textContent='New set folder: '+libraryDestinationText(termImport.folderId);
  $('terms-preview').hidden=false;
  for(const component of ['terms','images','audio']){$('terms-include-'+component).checked=component!=='audio';$('terms-include-'+component).disabled=component==='audio';}
  panel.scrollIntoView({block:'start',behavior:'smooth'});$('terms-import-title').focus();
@@ -253,13 +254,15 @@ async function saveLegacyTermImport() {
  const selected=[...lookup.values()];
  if(!list){list={id:newListId(),name,words:[],defs:dictionary(),updatedAt:now()};state.lists.push(list);state.settings.selected[list.id]=[];}
  const fresh=!revision,oldListId=listId;listId=list.id;
- try{await saveVocabulary(list,selected,{name:fresh?name:list.name,words:selected.map(r=>r.word),media:list.media || {display:'practice',tests:false},packVersion:(list.packVersion || 0)+1,...(typeof savePortableSetImport==='function'?{archiveAudio:localAudioMetadata(list) || []}:{})},()=>{
+ try{if(fresh && typeof rememberPlacement==='function' && !rememberPlacement(list,draft.folderId))throw Error('The folder destination could not be saved.');await saveVocabulary(list,selected,{name:fresh?name:list.name,words:selected.map(r=>r.word),media:list.media || {display:'practice',tests:false},packVersion:(list.packVersion || 0)+1,...(typeof savePortableSetImport==='function'?{archiveAudio:localAudioMetadata(list) || []}:{})},()=>{
    const before=draft.owner.learning[list.id],next=before && structuredClone(before),familiar=draft.owner.familiar[list.id],changed=new Set();
    for(const row of selected){const previous=old.find(r=>wordKey(r.word)===wordKey(row.word));if(previous?.vocabulary?.definition!==row.vocabulary?.definition){changed.add(wordKey(row.word));if(next?.[wordKey(row.word)])delete next[wordKey(row.word)].vocabulary;}}
    if(next)draft.owner.learning[list.id]=next;if(familiar)draft.owner.familiar[list.id]=familiar.filter(key=>!changed.has(key));return ()=>{if(before)draft.owner.learning[list.id]=before;if(familiar)draft.owner.familiar[list.id]=familiar;};
   },typeof savePortableSetImport==='function');
  if(typeof savePortableSetImport==='function'){archiveImports.set(list.id,draft.owner);try{await autosaveTeacherSet(list);}finally{if(archiveImports.get(list.id)===draft.owner)archiveImports.delete(list.id);}}}
- catch(e){if(!list.vocabKey && fresh && state===draft.owner){state.lists=state.lists.filter(l=>l!==list);delete state.settings.selected[list.id];listId=oldListId;}else if(importActive(draft)){const option=document.createElement('option');option.value=list.id;option.textContent='Retry saved set: '+list.name;$('terms-target').append(option);$('terms-target').value=list.id;state.settings.selected[list.id]=list.words.slice();save();}throw e;}
+ catch(e){if(!list.vocabKey && fresh && state===draft.owner){state.lists=state.lists.filter(l=>l!==list);delete state.settings.selected[list.id];if(state.library)state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>p.localId!==list.id);listId=oldListId;}else if(importActive(draft)){const option=document.createElement('option');option.value=list.id;option.textContent='Retry saved set: '+list.name;$('terms-target').append(option);$('terms-target').value=list.id;state.settings.selected[list.id]=list.words.slice();save();}throw e;}
+ if(!importActive(draft))return;
+ if(fresh && typeof placeCreatedSets==='function')await placeCreatedSets([list],draft.folderId);
  if(!importActive(draft))return;
  state.settings.selected[list.id]=list.words.slice();save();$('terms-import-panel').hidden=true;termImport=null;renderSetup();show('setup-screen');status('Imported '+added+' new terms; '+changed+' replaced; '+unchanged+' preserved. Review and approve vocabulary before publishing.');
  if(ai.role==='teacher')$('teacher-open-publishing').click();

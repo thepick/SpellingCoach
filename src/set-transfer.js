@@ -188,6 +188,7 @@ async function savePortableSetImport(){
  const imported=audio.map(({word,skill,text,hash,size})=>({word,skill,text,hash,size}));
  const existing=(localAudioMetadata(list) || []).filter(c=>!imported.some(n=>audioIdentity(n)===audioIdentity(c)));
  try {
+  if(fresh && typeof rememberPlacement==='function' && !rememberPlacement(list,draft.folderId))throw Error('The folder destination could not be saved.');
   await saveVocabulary(list,next,{name:fresh?name:list.name,words:next.map(r=>r.word),packId:list.packId || list.id,packVersion:(list.packVersion || 0)+1,
    archiveAudio:[...existing,...imported],media:list.media || pack?.media || {display:'practice',tests:false}},()=>{
     const before=owner.learning[list.id],prior=before && structuredClone(before),familiar=owner.familiar[list.id],changed=new Set();
@@ -196,7 +197,7 @@ async function savePortableSetImport(){
     return ()=>{if(prior)owner.learning[list.id]=prior;if(familiar)owner.familiar[list.id]=familiar;};
    },true);
  }catch(error){
-  if(list.vocabKey===beforeKey){await stage.rollback();if(fresh){owner.lists=owner.lists.filter(l=>l!==list);delete owner.settings.selected[list.id];}listId=previousListId;}
+  if(list.vocabKey===beforeKey){await stage.rollback();if(fresh){owner.lists=owner.lists.filter(l=>l!==list);delete owner.settings.selected[list.id];if(owner.library)owner.library.pendingPlacements=owner.library.pendingPlacements.filter(p=>p.localId!==list.id);}listId=previousListId;}
   throw error;
  }
  if(state!==owner || ai.token!==token)return;
@@ -204,9 +205,9 @@ async function savePortableSetImport(){
  let message='Set imported. '+imported.length+' recordings restored.';
  if(options.audio && bundle?.manifest.missingAudio.length)message+=' '+bundle.manifest.missingAudio.length+' recordings were not ready when exported; none were regenerated.';
  archiveImports.set(list.id,owner);
- try{await autosaveTeacherSet(list);}catch(error){message+=' Saved in this browser; server sync needs retry: '+error.message;}
+ try{await autosaveTeacherSet(list);if(fresh && state===owner && ai.token===token && typeof placeCreatedSets==='function')await placeCreatedSets([list],draft.folderId);}catch(error){message+=' Saved in this browser; server sync needs retry: '+error.message;}
  finally{if(archiveImports.get(list.id)===owner)archiveImports.delete(list.id);}
- if(state===owner && ai.token===token){status(message);if(ai.role==='teacher')await showTeacherTools('workspace');teacherStatus(message);}
+ if(state===owner && ai.token===token){const placementPending=state.library?.pendingPlacements.some(p=>p.localId===list.id);if(placementPending)message+=' Folder placement needs retry.';status(message);if(ai.role==='teacher' && !placementPending)await showTeacherTools('workspace');teacherStatus(message);}
 }
 
 async function exportBackupMedia(backup){

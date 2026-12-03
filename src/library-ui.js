@@ -78,6 +78,11 @@ function saveTeacherLibrary(operation){
  });
 }
 function libraryDestination(){return libraryRuntime.view==='folder'?libraryRuntime.folderId:null;}
+function libraryDestinationText(folderId){try{return ['My sets',...Library.path(state.library.snapshot,folderId).map(f=>f.name)].join(' › ');}catch{return 'Destination no longer available';}}
+async function retryLibraryPlacement(list,folderId){
+ if(libraryStandalone() || list.remoteVersion && !list.remoteConflict)return placeCreatedSets([list],folderId);
+ return (await finishCreatedSet(list,folderId)).placementSaved;
+}
 function rememberPlacement(list,folderId){
  if(!libraryEnabled())return true;
  const previous=state.library.pendingPlacements;state.library.pendingPlacements=[...previous.filter(p=>p.localId!==list.id),{localId:list.id,folderId}];
@@ -204,7 +209,7 @@ function renderLibrary(){
  if(!rows.folders.length && !rows.lists.length)host.append(libraryNode('li',runtime.query?'No sets or folders match your search.':state.lists.length || snapshot.folders.length?'This folder is empty. Create a set, import one, or move sets here.':'Create a set or import your first lesson.','hint library-empty'));
  const pending=$('library-pending');pending.replaceChildren();
  for(const intent of state.library.pendingPlacements){const list=state.lists.find(l=>l.id===intent.localId);if(!list)continue;const row=libraryNode('div',undefined,'library-pending-row');row.append(libraryNode('span',list.name+': folder placement needs retry.'));
-  row.append(libraryButton('Retry',()=>void finishCreatedSet(list,intent.folderId),!!runtime.busy),libraryButton('Choose folder',()=>openLibraryMove({type:'sets',localIds:[list.id]}),!mutable));pending.append(row);}
+  row.append(libraryButton('Retry',()=>void retryLibraryPlacement(list,intent.folderId),!!runtime.busy),libraryButton('Choose folder',()=>openLibraryMove({type:'sets',localIds:[list.id]}),!mutable));pending.append(row);}
  $('library-status').textContent=runtime.busy?'Saving or loading folders…':runtime.message || (libraryStandalone()?'Folders are saved on this device.':!runtime.ready?'Loading saved folders…':'Folders are private to your teacher account.');
 }
 function openLibraryFolder(id=null,parentId=libraryDestination(),fromMove=false){

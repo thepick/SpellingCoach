@@ -50,10 +50,10 @@ test('generation metadata validates its fields and keeps context out of reusable
  assert.equal(preset.context,'');assert.equal(preset.sense,'');
 });
 
-test('chosen creation preset is copied onto the set before its automatic private save',()=>{
+test('chosen creation preset is copied onto the set before its explicit private save',()=>{
  const h=harness(), source=fs.readFileSync('src/app.js','utf8');
  vm.runInContext(source.slice(source.indexOf('function addList('),source.indexOf('function clearListLearningData(')),h.context);
- h.run("newListId=()=> 'new-set';wordsUnique=words=>words;dictionary=value=>value||{};now=()=> 'now';state.settings={selected:{}};renderSetup=()=>{};let observed;autosaveTeacherSet=async list=>{observed=JSON.parse(JSON.stringify(list.generationSettings));};let preset=GenerationSettings.defaults(8);let created=addList('Grade 8',['atom'],{},preset);preset.readingLevel=3;");
+ h.run("newListId=()=> 'new-set';wordsUnique=words=>words;dictionary=value=>value||{};now=()=> 'now';state.settings={selected:{}};renderSetup=()=>{};let observed;autosaveTeacherSet=async list=>{observed=JSON.parse(JSON.stringify(list.generationSettings));};let preset=GenerationSettings.defaults(8);let created=addList('Grade 8',['atom'],{},preset);autosaveTeacherSet(created);preset.readingLevel=3;");
  assert.equal(h.run('observed.readingLevel'),8);
  assert.equal(h.run('created.generationSettings.readingLevel'),8);
 });

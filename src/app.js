@@ -59,7 +59,7 @@ function selectedGroup(words,selection){
  return -1;
 }
 function selectedWords(){const l=selectedList();if(!l)return[];return Array.isArray(state.settings.selected[l.id])?state.settings.selected[l.id].filter(w=>l.words.includes(w)):[...l.words];}
-function addList(name,ws,defs,generationSettings){const l={id:newListId(),name:name||'New list',words:wordsUnique(ws),defs:dictionary(defs),updatedAt:now()};const settings=GenerationSettings.validate(generationSettings);if(settings)l.generationSettings=settings;state.lists.push(l);state.settings.selected[l.id]=[...l.words];listId=l.id;save();renderSetup();if(ai.role==='teacher'&&ai.token)autosaveTeacherSet(l).catch(error=>status(error.message));return l;}
+function addList(name,ws,defs,generationSettings){const l={id:newListId(),name:name||'New list',words:wordsUnique(ws),defs:dictionary(defs),updatedAt:now()};const settings=GenerationSettings.validate(generationSettings);if(settings)l.generationSettings=settings;state.lists.push(l);state.settings.selected[l.id]=[...l.words];listId=l.id;save();renderSetup();return l;}
 function clearListLearningData(target,id){delete target.progress[id];delete target.history[id];if(target.learning)delete target.learning[id];if(target.familiar)delete target.familiar[id];if(target.learningHistory)target.learningHistory=target.learningHistory.filter(x=>x.listId!==id);}
 function comparator(s,a,b){const x=s.perWord[a],y=s.perWord[b],review=w=>Number(!!state.learning[s.listId]?.[wordKey(w)]?.spelling?.needsReview);return(review(b)-review(a))||(y.misses-x.misses)||((x.lastSeen||-Infinity)-(y.lastSeen||-Infinity));}
 function buildRound(s){const left=PracticeOrder.shuffle(s.words.filter(w=>!s.perWord[w].mastered)).sort((a,b)=>comparator(s,a,b));s.roundMembers=left.slice(0,state.settings.roundSize);s.queue=[...s.roundMembers];if(!PracticeOrder.valid(s.practiceOrder))s.practiceOrder=PracticeOrder.create();}
@@ -247,10 +247,11 @@ function draftWords(){return wordsUnique($('create-list-words').value.split(/\r?
 function draftDefinitions(ws){const defs=dictionary();ws.forEach(w=>{if(listDraft.defs[w])defs[w]=listDraft.defs[w];});return defs;}
 function editorStatus(message){$('list-editor-status').textContent=message;}
 function openListEditor(l){
- listDraft={id:l?.id||null,defs:{...(l?.defs||{})}};
+ listDraft={id:l?.id||null,defs:{...(l?.defs||{})},folderId:typeof libraryDestination==='function'?libraryDestination():null};
  $('create-list-form').reset();$('create-list-grade-field').hidden=!!l;$('create-list-grade').value=String(l?.generationSettings?.readingLevel||5);$('create-list-name').setCustomValidity('');$('create-list-words').setCustomValidity('');
  $('create-list-title').textContent=entryPage==='teacher'?(l?'Edit words':'Create a set'):(l?'Edit word list':'Create a word list');
  $('create-list-intro').textContent=l?'Update the name or words, then save your changes.':entryPage==='teacher'?'Name your set, choose a grade preset, and add its words.':'Give your list a name, then add or import the words to practice.';
+ $('create-list-folder').hidden=!!l || !libraryEnabled();$('create-list-folder').textContent='Folder: '+libraryDestinationText(listDraft.folderId);
  $('create-list-name').value=l?.name||'';$('create-list-words').value=l?l.words.join('\n'):'';
  $('save-list-draft').textContent=l?'Save changes':entryPage==='teacher'?'Create set':'Create this list';$('save-list-draft').disabled=false;
  $('split-list').hidden=true;
@@ -276,20 +277,22 @@ $('create-list-form').onsubmit=async e=>{
  $('create-list-name').setCustomValidity(name?'':'Enter a name for this word list.');
  if(!name){$('create-list-name').reportValidity();return;}
  if(!ws.length){$('create-list-words').setCustomValidity('Enter at least one spelling word.');$('create-list-words').reportValidity();return;}
- const defs=draftDefinitions(ws),l=state.lists.find(x=>x.id===listDraft.id);
+ const defs=draftDefinitions(ws),l=state.lists.find(x=>x.id===listDraft.id),destination=listDraft.folderId;let created=null;
  if(l){
   const oldWords=l.words,chosen=new Set(selectedWords());
   if (l.name !== name || oldWords.length !== ws.length || oldWords.some((word, index) => word !== ws[index])) l.packVersion = (l.packVersion || 1) + 1;
   l.name=name;l.words=ws;l.defs=defs;l.audioStatus=null;l.updatedAt=now();
   state.settings.selected[l.id]=ws.filter(w=>chosen.has(w)||!oldWords.includes(w));
   save();renderSetup();
- }else addList(name,ws,defs,presetForGrade(Number($('create-list-grade').value)));
+ }else created=addList(name,ws,defs,presetForGrade(Number($('create-list-grade').value)));
  if (l && ai.role === 'teacher' && ai.token) autosaveTeacherSet(l).catch(error=>status('Saved in this browser. '+error.message));
  $('create-list-dialog').close();
  status((l?'Saved “':'Created “')+name+'” with '+ws.length+' words. Choose words to practice or begin your session.');
- if(entryPage==='teacher'&&ai.role==='teacher'&&token&&state===owner&&ai.token===token)await showTeacherTools('workspace');
+ let result=null;if(created)result=await finishCreatedSet(created,destination);
+ if(state!==owner || ai.token!==token)return;
+ if(entryPage==='teacher'&&ai.role==='teacher'&&token&&(!result || result.contentSaved && result.placementSaved))await showTeacherTools('workspace');
 };
-$('split-list').onclick=()=>{
+$('split-list').onclick=async()=>{
  if(!listDraft)return;
  const name=$('create-list-name').value.trim();
  if(!name){$('create-list-name').reportValidity();return;}
@@ -299,8 +302,12 @@ $('split-list').onclick=()=>{
    groups.push(Vocabulary.normalizeWords(ws.slice(index,index+Vocabulary.MAX_WORDS)));
   }
   if(groups.length<2)return;
-  groups.forEach((words,index)=>addList(name+' ('+(index+1)+')',words,draftDefinitions(words),presetForGrade(Number($('create-list-grade').value))));
+  const destination=listDraft.folderId,owner=state,token=ai.token;
+  const lists=groups.map((words,index)=>addList(name+' ('+(index+1)+')',words,draftDefinitions(words),presetForGrade(Number($('create-list-grade').value))));
   save();renderSetup();$('create-list-dialog').close();status('Split the words into '+groups.length+' lists.');
+  const saved=[];
+  for(const list of lists){if(state!==owner || ai.token!==token)return;if(!rememberPlacement(list,destination))continue;try{if(!libraryStandalone())await autosaveTeacherSet(list);if(state===owner && ai.token===token)saved.push(list);}catch(error){libraryMessage('Some sets are saved only on this device. Retry their private save. '+error.message);}}
+  if(state===owner && ai.token===token)await placeCreatedSets(saved,destination);
  }catch(error){editorStatus(error.message);}
 };
 $('delete-list').onclick=async()=>{
@@ -309,6 +316,7 @@ $('delete-list').onclick=async()=>{
  if(!confirm(message))return;
  try{
   if(!await deleteTeacherSet(l)||state!==owner)return;
+  if(state.library){delete state.library.snapshot.placements[librarySetId(l)];state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>p.localId!==l.id);}
   state.lists=state.lists.filter(x=>x.id!==l.id);delete state.settings.selected[l.id];clearListLearningData(state,l.id);clearParkedActivity(l.id);removeVocabulary(l);listId=state.lists[0]?.id||'';save();renderSetup();status('List deleted.');
  }catch(error){if(state===owner)status('Could not delete the saved set. '+error.message);}
 };

@@ -8,6 +8,7 @@ const previewStore = {
 };
 let vocabCache = {key: '', records: null};
 let pendingPack = null;
+let pendingPackCreation=null;
 let undoVocabulary = null;
 const wordKey = Vocabulary.wordKey;
 const recordKey = list => list.vocabKey || 'list:' + list.id;
@@ -713,6 +714,7 @@ async function saveVocabulary(list, records, metadata, commit, localOnly=false) 
 }
 
 function previewPack(pack) {
+ pendingPackCreation=typeof libraryEnabled==='function' && libraryEnabled()?{folderId:libraryDestination()}:null;
  pendingPack = Vocabulary.validatePack(pack);
  $('pack-preview-text').textContent = pendingPack.name + ' · ' + pendingPack.words.length + ' words · Version ' + pendingPack.version +
   ' · ' + pendingPack.words.filter(row => row.vocabulary?.status === 'approved').length + ' approved definitions';
@@ -720,7 +722,7 @@ function previewPack(pack) {
  $('pack-preview').showModal();
 }
 
-async function importPack(pack, origin) {
+async function importPack(pack, origin, creation) {
  const owner = state;
  let list = findPackList(pack.id, origin);
  const fresh = !list;
@@ -758,10 +760,15 @@ async function importPack(pack, origin) {
  }
  listId = list.id;
  try {
+  if(fresh && creation && !rememberPlacement(list,creation.folderId))throw Error('The folder destination could not be saved.');
   await saveVocabulary(list, pack.words, {name: pack.name, words, packId: pack.id, packVersion: pack.version, media:pack.media, ...(origin ? {sharedOrigin: origin} : {})});
  } catch (error) {
   if (state !== owner) throw error;
-  if (fresh) { state.lists = state.lists.filter(row => row !== list); delete state.settings.selected[list.id]; }
+  if (fresh) {
+   if(creation && list.vocabKey){save();throw error;}
+   state.lists = state.lists.filter(row => row !== list); delete state.settings.selected[list.id];
+   if(state.library)state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>p.localId!==list.id);
+  }
   else for (const [target, key] of [[state.progress, 'progress'], [state.learning, 'learning'], [state.familiar, 'familiar'], [state.settings.selected, 'selection']]) {
    if (before[key] === undefined) delete target[list.id];
    else target[list.id] = before[key];
@@ -1261,7 +1268,9 @@ function initCoach() {
  $('pack-accept').onclick = async () => {
   $('pack-accept').disabled = true;
   try {
-   const message = await importPack(pendingPack); $('pack-preview').close(); status(message);
+   const owner=state,token=ai.token,creation=pendingPackCreation,pack=pendingPack;
+   const message = await importPack(pack,undefined,creation);if(state!==owner || ai.token!==token)return; $('pack-preview').close(); status(message);
+   const list=findPackList(pack.id);if(creation && list && state.library.pendingPlacements.some(p=>p.localId===list.id))await placeCreatedSets([list],creation.folderId);
   } catch (error) { $('pack-preview-status').textContent = error.message; }
   finally { $('pack-accept').disabled = false; }
  };
@@ -1284,7 +1293,7 @@ function initCoach() {
    } else {
     const lists = validBackup(data);
     if (!lists.length) throw Error('Backup contains no lists.');
-    for (const list of lists) addList(list.name, list.words, list.defs);
+    for (const list of lists) {const created=addList(list.name,list.words,list.defs);await finishCreatedSet(created,null);if(state!==owner || ai.token!==token)return;}
     $('backup-status').textContent = 'Imported ' + lists.length + ' lists.';
    }
   } catch (error) { $('backup-status').textContent = error.message; status(error.message); }
