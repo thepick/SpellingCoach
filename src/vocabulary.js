@@ -110,7 +110,7 @@ const Vocabulary = (() => {
     const clozeQuestions = boundedArray(value.clozeQuestions, 5, 'Practice sentences').map(item => {
       keys(item, ['id', 'sentence', 'answer', 'explanation'], 'Practice question');
       const id = identifier(item.id, 'Question ID');
-      const sentence = plainText(item.sentence, 300, 'Practice sentence');
+      const sentence = plainText(item.sentence, 300, 'Practice sentence').replace(/_{5,}/gu, '_____');
       const blanks = sentence.match(/_+/gu);
       if (!blanks || blanks.length !== 1 || blanks[0].length !== 5) {
         throw new Error('Each practice sentence needs exactly one blank written as _____.');

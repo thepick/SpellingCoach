@@ -61,6 +61,25 @@ test('rejects impossible or unsafe vocabulary record structure', () => {
   assert.equal(Vocabulary.validatePack(p).words.length, 1);
 });
 
+test('saved AI sentences with longer blanks recover as one five-underscore blank', async () => {
+  const { validatedRecord } = await import('../worker/validation.mjs');
+  for (const blank of ['_____', '______', '__________', '____________________']) {
+    const entry = pack().words[0];
+    entry.vocabulary.clozeQuestions[0].sentence = 'The curtain was made from a soft ' + blank + '.';
+    validatedRecord(entry);
+    const recovered = Vocabulary.validateRecord(entry.word, entry.vocabulary);
+    assert.equal(recovered.clozeQuestions[0].sentence, 'The curtain was made from a soft _____.');
+    assert.equal(recovered.status, 'approved');
+    assert.equal(entry.vocabulary.clozeQuestions[0].sentence, 'The curtain was made from a soft ' + blank + '.');
+  }
+  for (const sentence of ['No blank here.', 'A ____ here.', 'A ______ and _____ here.', 'A ______ with an extra _ here.']) {
+    const entry = pack().words[0];
+    entry.vocabulary.clozeQuestions[0].sentence = sentence;
+    assert.throws(() => validatedRecord(entry), /invalid/);
+    assert.throws(() => Vocabulary.validateRecord(entry.word, entry.vocabulary), /blank/);
+  }
+});
+
 test('preserves progress across question edits and recognizes sense changes', () => {
   const before = pack();
   const after = pack();
