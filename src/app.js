@@ -252,11 +252,13 @@ function openListEditor(l){
  $('save-list-draft').textContent=l?'Save changes':entryPage==='teacher'?'Create set':'Create this list';$('save-list-draft').disabled=false;
  $('split-list').hidden=true;
  $('split-list').textContent=l?'Split into new lists':'Split into lists';
+ resetWordListUpload();$('word-list-upload').open=false;
  editorStatus('');$('create-list-dialog').showModal();$('create-list-name').focus();
 }
 $('new-list').onclick=()=>openListEditor(null);
 $('edit-list').onclick=()=>{const l=selectedList();if(l)openListEditor(l);};
 $('create-list-dialog').addEventListener('close',()=>{listDraft=null;importRequest++;});
+initWordListUpload();
 $('cancel-create-list').onclick=()=>$('create-list-dialog').close();
 $('create-list-name').oninput=()=>$('create-list-name').setCustomValidity('');
 $('create-list-words').oninput=()=>{
@@ -320,7 +322,7 @@ $('select-next-group').onclick=()=>{
 $('shuffle-words').onclick=()=>openShuffle('list');
 $('import-csv').onclick=()=>$('csv-file').click();
 $('csv-file').onchange=async e=>{
- const f=e.target.files[0];e.target.value='';if(!f||!listDraft)return;
+ const f=e.target.files[0];e.target.value='';if(!f||!listDraft||$('save-list-draft').disabled)return;
  const draft=listDraft,request=++importRequest;$('save-list-draft').disabled=true;editorStatus('Reading CSV…');
  try{
   if(f.size>100000)throw Error('The CSV file is too large.');

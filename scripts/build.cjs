@@ -3,7 +3,7 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
-const sources = ['media-model','spelling','vocabulary','imports','media', 'practice-order', 'learning', 'set-archive', 'generation-settings', 'state', 'dictation', 'coach', 'dictation-ui', 'teacher', 'set-transfer', 'shared-review'];
+const sources = ['media-model','spelling','vocabulary','imports','media', 'practice-order', 'learning', 'set-archive', 'generation-settings', 'state', 'dictation', 'coach', 'dictation-ui', 'teacher', 'set-transfer', 'shared-review','word-list-import','word-list-upload'];
 const zipWorkerSource = read('src/vendor/fflate.js')+'\n'+read('src/imports.js')+'\nonmessage = function(e){try{postMessage({files:TermImports.inflate(e.data,fflate)});}catch(error){postMessage({error:error.message});}}';
 const modules = 'const ZIP_WORKER_SOURCE = '+JSON.stringify(zipWorkerSource)+';\n'+'const fflate = (()=>{const self={};'+read('src/vendor/fflate.js')+';return self.fflate;})();\n'+read('src/vendor/qrcode.js') + '\n' + sources.map(file => read('src/' + file + '.js')).join('\n');
 const sample = JSON.stringify(JSON.parse(read('examples/weekly-vocabulary-sample.json'))).replace(/</g, '\\u003c');

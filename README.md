@@ -59,6 +59,10 @@ Choose **Shuffle word order** or **Shuffle cards** to shuffle immediately on you
 
 Practice pages show how many words are fully mastered, with a progress bar that reaches 100% only when every word meets the session’s mastery requirements. Pausing and resuming preserves that progress. Published recordings download completely before playing; Replay reuses the most recent completed clip, and navigation cancels unfinished playback.
 
+In **Create a set** or **Edit words**, expand **Upload word list** to extract a workbook screenshot or text. Choose JPEG, PNG, or still WebP (up to 10 MB and 20 megapixels), a UTF-8 TXT/CSV/TSV file (with or without a UTF-8 BOM), or paste source text. Text is limited to 20000 UTF-16 code units; invalid encoding, binary controls, and oversized sources are rejected before paid extraction. Images are resized to at most 1600 pixels per edge and 1 MB for analysis.
+
+**Extract words** sends the source to Gemini 3.8 Flash through OpenRouter using that teacher's saved key and paid credits. Each retry may cost credits. Review the extracted draft against the screenshot, correct uncertain readings, then choose **Add words to list**. This only changes the editor draft; use **Create set** or **Save changes** to save. Existing student links update only through the usual explicit publishing action. Extraction removes workbook numbering and unrelated text, preserves term order and spelling, and rejects more than 200 terms rather than truncating. Screenshots are not saved with a set. Manual entry and the existing words-only CSV import remain available.
+
 ## Build and verify
 
 Use Node.js 24 or later.
@@ -86,3 +90,5 @@ The WordLab configuration hosts the teacher page, `/practice/`, and `/api/` on o
 The current branch is `feature/vocabulary-engine`; `master` is the legacy app. Follow [AGENTS.md](AGENTS.md) for releases. Push and deploy the same tested tree, then run `node scripts/verify-live.cjs` to compare the live teacher, student and offline pages and check the API. Refresh an already-open tab after saving work to load the new build.
 
 Phones and tablets use a dedicated practice layout that keeps Listen, the answer field, and Check answer together inside the visible screen, including when the on-screen keyboard changes the available height.
+
+For the optional upload browser regression, use an existing Playwright installation (set `PLAYWRIGHT_MODULE` to its module path if it is outside this checkout, and `PLAYWRIGHT_BROWSERS_PATH` to the matching browser cache). No dependency installation is required by the app. Run `node scripts/check-word-list-upload.mjs --boundaries-only` for actual clipboard paste, failed retry and delayed CSV checks, then `node scripts/check-word-list-upload.mjs` for synthetic screenshot/text review at desktop and phone widths. These runs use a local in-memory database and a stub provider. Screenshots go to a temporary directory, or `WORDLAB_CHECK_OUTPUT` when set. An explicit `--real-provider` run uses the locally supplied `OPENROUTER_API_KEY` and makes two paid synthetic requests without automatic retries; it never saves that key.

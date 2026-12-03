@@ -664,6 +664,7 @@ function renderTeacherProfile(profile) {
 }
 
 function resetTeacherWorkspace() {
+ if(typeof resetWordListUpload==='function')resetWordListUpload();
  resetMediaUI();
  clearTimeout(workspaceSaveTimer);workspaceEdit=null;pendingGeneration=null;
  teacherPresets=GenerationSettings.presets(); preferencesIdentity=null; preferencesRequest=null; preferencesMutation=0; pendingPresetSave=null;

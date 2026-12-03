@@ -182,7 +182,7 @@ function startBuiltPage(entry='teacher',initialState=null) {
  const html=fs.readFileSync(file,'utf8'), elements=new Map();
  const storage=new Map();
  if(initialState)storage.set('spell.state',JSON.stringify(initialState));
- const node=()=>({value:'',hidden:true,checked:false,dataset:{},style:{},children:[],
+ const node=()=>({value:'',hidden:true,checked:false,dataset:{},style:{},children:[],classList:{toggle(){}},
   addEventListener(){},removeEventListener(){},setAttribute(){},removeAttribute(){},setCustomValidity(){},
   append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;},add(child){this.children.push(child);},
   closest(){return node();},querySelector(){return node();},querySelectorAll(){return [];},

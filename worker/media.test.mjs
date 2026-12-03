@@ -31,6 +31,21 @@ test('server decodes complete bounded images and rejects checksum, dimensions an
  await assert.rejects(verifyImage(broken,{...image,id:digest,hash:digest}),/decoded/);
  await assert.rejects(verifyImage(broken,image),/checksum/);
 });
+test('word-list extraction validates actual image bytes through its route without storing screenshots',async()=>{
+ const f=fixture({AI_ENABLED:'true',OPENROUTER_API_KEY:'synthetic-router-key'});let calls=0;
+ f.service.connectionFetcher=async(url,init)=>{
+  calls++;const content=JSON.parse(init.body).input[0].content;
+  assert.equal(content[1].image_url,'data:image/png;base64,'+bytes.toString('base64'));
+  return Response.json({status:'completed',output:[{type:'message',status:'completed',content:[{type:'output_text',text:'{"words":[{"word":"blue","uncertain":false}],"tooMany":false}'}]}]});
+ };
+ const input={consent:true,image,base64:bytes.toString('base64')};
+ const r=await f.call('POST','/teacher/wordlist',input);assert.equal(r.status,200);assert.deepEqual(r.body,{words:['blue'],uncertain:[]});
+ for(const invalid of [{...input,image:{...image,width:3}}, {...input,base64:Buffer.from('corrupt').toString('base64')}])
+  assert.equal((await f.call('POST','/teacher/wordlist',invalid)).status,400);
+ const broken=Buffer.from(bytes);broken[50]^=1;const digest=createHash('sha256').update(broken).digest('hex');
+ assert.equal((await f.call('POST','/teacher/wordlist',{consent:true,image:{...image,id:digest,hash:digest},base64:broken.toString('base64')})).status,400);
+ assert.equal(calls,1);assert.equal(f.objects.size,0);assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM image_assets').get().n,0);
+});
 test('image reservation/upload is idempotent, private and never cached publicly',async()=>{
  const f=fixture();await f.upload();
  const again=await f.call('POST','/teacher/image-imports',{images:[image]});assert.deepEqual(again.body.missing,[]);assert.equal(f.objects.size,1);

@@ -39,6 +39,16 @@ a { color: var(--accent); text-underline-offset: .18em; }
 #vocab-form details > .stack, #vocab-filters > .settings { padding-top: .75rem; }
 #vocab-cloze-help { margin: .35rem 0 0; }
 #ai-qr-result img { display: block; width: min(100%, 300px); height: auto; }
+#word-list-upload { margin: 14px 0; }
+#word-list-upload > .stack { padding-top: 12px; }
+.word-list-preview { display: grid; gap: 20px; align-items: start; }
+.word-list-preview.has-image { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+#word-list-source-figure { margin: 0; min-width: 0; }
+#word-list-source-image { display: block; max-width: 100%; max-height: 440px; object-fit: contain; background: white; }
+#word-list-source-figure figcaption { margin-top: 8px; color: var(--muted); font-size: .875rem; }
+#word-list-candidates { min-height: 240px; }
+#word-list-status:empty { display: none; }
+@media (max-width: 600px) { .word-list-preview.has-image { grid-template-columns: minmax(0,1fr); } }
 #mode-help:empty, #ai-progress:empty, #ai-publish-status:empty { display: none; }
 #setup-screen .section > .row { margin-top: 14px; }
 @media (max-width: 560px) {

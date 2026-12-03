@@ -8,6 +8,7 @@ import Learning from '../src/learning.js';
 import Dictation from '../src/dictation.js';
 import { ImageService } from './media.mjs';
 import { TeacherAccounts } from './accounts.mjs';
+import { extractWordList } from './word-list.mjs';
 
 const DAY = 86_400_000;
 const HOUR = 3600_000;
@@ -133,6 +134,7 @@ export class VocabularyService {
     this.speechFetcher = speechFetcher;
     this.connectionFetcher = connectionFetcher;
     this.audioInFlight = new Map();
+    this.wordListInFlight = new Set();
     this.origins = new Set((env.ALLOWED_ORIGINS ?? '').split(',').map((origin) => origin.trim())
       .filter((origin) => /^https?:\/\/[^/]+$/i.test(origin)));
     for (const statement of schema) this.sql.exec(statement);
@@ -913,13 +915,14 @@ export class VocabularyService {
     if (pathname === '/api/access' && method === 'POST') return json(await this.login(request, false));
     const imageResponse=await this.media.route(request);
     if(imageResponse)return imageResponse;
-    const teacherRoute = pathname.match(/^\/api\/teacher\/(login|accept|profile|keys|testkeys|preferences|sets)(?:\/([^/]{1,288})(?:\/(retry|audio)(?:\/(\d{1,3}-(?:s|[ve]\d)))?)?)?$/);
+    const teacherRoute = pathname.match(/^\/api\/teacher\/(login|accept|profile|keys|testkeys|preferences|sets|wordlist)(?:\/([^/]{1,288})(?:\/(retry|audio)(?:\/(\d{1,3}-(?:s|[ve]\d)))?)?)?$/);
     if (teacherRoute) {
       let [,action,id,operation,prompt] = teacherRoute;
       if (id) { try { id = decodeURIComponent(id); } catch { notFound(); } if (!shortId(id)) notFound(); }
       if (['login','accept'].includes(action) && method === 'POST' && !id) return json(await this.accounts.access(request,await bodyOf(request,2048),action === 'accept'));
       const identity = await this.principal(request);
       if (identity.role !== 'teacher') fail(403,'forbidden','Teacher access is required.');
+      if (action === 'wordlist' && method === 'POST' && !id) return json(await extractWordList(this,identity,await bodyOf(request,1500000)));
       if (action === 'profile' && method === 'GET' && !id) return json(this.accounts.profile(identity));
       if (action === 'keys' && method === 'PUT' && !id) return json(await this.accounts.updateKeys(identity,await bodyOf(request,2048)));
       if (action === 'preferences' && !id && ['GET','PUT'].includes(method)) return json(this.accounts.preferences(identity,method === 'PUT' ? await bodyOf(request,8192) : undefined));

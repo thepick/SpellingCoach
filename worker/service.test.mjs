@@ -28,6 +28,85 @@ const draft = (word) => {
   return { word, definition, partOfSpeech, examples, clozeQuestions: clozeQuestions.map(({ id, ...question }) => question), meaningDistractors, acceptedSpellings };
 };
 
+const extractionResponse=(value={words:[{word:"don't",uncertain:false},{word:'well-known',uncertain:true}],tooMany:false})=>Response.json({status:'completed',output:[{type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:JSON.stringify(value)}]}],usage:{total_tokens:80}});
+test('word-list extraction returns only a reviewed draft and uses the authenticated key',async()=>{
+ const f=fixture();let body,auth,calls=0;
+ f.service.connectionFetcher=async(url,init)=>{calls++;auth=init.headers.Authorization;body=JSON.parse(init.body);return extractionResponse();};
+ const r=await f.call('POST','/teacher/wordlist',{consent:true,text:'1. don\'t\n2. well-known'});
+ assert.equal(r.status,200);assert.deepEqual(r.data,{words:["don't",'well-known'],uncertain:['well-known']});
+ assert.equal(auth,'Bearer fake-router');assert.equal(calls,1);assert.equal(body.store,false);
+ assert.equal(body.text.format.type,'json_schema');assert.equal(body.input.at(-1).content[0].type,'input_text');
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM teacher_sets').get().n,0);
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM packs').get().n,0);
+});
+test('word-list extraction rejects unauthenticated, student, unpaid and invalid sources before dispatch',async()=>{
+ const f=fixture();let calls=0;f.service.connectionFetcher=async()=>{calls++;return extractionResponse();};
+ assert.equal((await f.call('POST','/teacher/wordlist',{consent:true,text:'cat'},'')).status,401);
+ const token=await f.createClass('wordlist-student');
+ assert.equal((await f.call('POST','/teacher/wordlist',{consent:true,text:'cat'},token)).status,403);
+ for(const input of [{text:'cat'},{consent:false,text:'cat'},{consent:true,text:' '},{consent:true,text:'x'.repeat(20001)},{consent:true,text:'cat',image:{}},{consent:true,image:{},base64:'bogus'}]) {
+  assert.equal((await f.call('POST','/teacher/wordlist',input)).status,400);
+ }
+ assert.equal(calls,0);
+});
+test('word-list provider errors and incomplete output never become empty successes',async()=>{
+ for(const response of [()=>Response.json({error:'do not expose'}, {status:401}),()=>Response.json({status:'incomplete',output:[]}),()=>extractionResponse({words:[],tooMany:false}),()=>extractionResponse({words:[{word:'<script>',uncertain:false}],tooMany:false})]) {
+  const f=fixture();f.service.connectionFetcher=async()=>response();
+  const r=await f.call('POST','/teacher/wordlist',{consent:true,text:'cat'});
+  assert(r.status>=400);assert(!JSON.stringify(r.data).includes('do not expose'));assert.equal(r.data.words,undefined);
+ }
+});
+test('word-list binary controls and malformed Unicode are rejected before any paid request',async()=>{
+ const f=fixture();let calls=0;f.service.connectionFetcher=async()=>{calls++;return extractionResponse();};
+ for(const text of ['cat\u0000dog','cat\u007fdog','cat\u0085dog','cat\ufffddog','cat\ud800dog']) {
+  const r=await f.call('POST','/teacher/wordlist',{consent:true,text});assert.equal(r.status,400);
+ }
+ assert.equal(calls,0);
+ const valid=await f.call('POST','/teacher/wordlist',{consent:true,text:'\ufeff1.\tcat\r\n2.\tdog'});
+ assert.equal(valid.status,200);assert.equal(calls,1);
+});
+test('word-list extraction rejects unknown schema fields and malformed provider envelopes',async()=>{
+ const values=[null,{status:'completed',output:[null]}, {status:'completed',output:[{type:'message',status:'completed',content:[null]}]}];
+ for(const payload of [{words:[{word:'cat',uncertain:false}],tooMany:false,extra:'untrusted'}, {words:[{word:'cat',uncertain:false,definition:'animal'}],tooMany:false}]) {
+  values.push({status:'completed',output:[{type:'message',status:'completed',content:[{type:'output_text',text:JSON.stringify(payload)}]}]});
+ }
+ for(const value of values) {
+  const f=fixture();f.service.connectionFetcher=async()=>Response.json(value);
+  const r=await f.call('POST','/teacher/wordlist',{consent:true,text:'cat'});
+  assert.equal(r.status,502);assert.equal(r.data.error.code,'extraction_output');
+ }
+});
+test('word-list extraction is single-flight per teacher and discards results after key changes',async()=>{
+ const f=fixture();let release,started;
+ const ready=new Promise(resolve=>started=resolve);
+ f.service.connectionFetcher=async()=>{started();await new Promise(resolve=>release=resolve);return extractionResponse();};
+ const pending=f.call('POST','/teacher/wordlist',{consent:true,text:'cat'});await ready;
+ assert.equal((await f.call('POST','/teacher/wordlist',{consent:true,text:'dog'})).status,429);
+ const record=f.service.accounts.ownerRecord();record.revision++;f.service.accounts.write(record);release();
+ assert.equal((await pending).status,409);
+});
+test('word-list extraction rate limits do not consume authentication limits',async()=>{
+ const f=fixture();f.service.connectionFetcher=async()=>extractionResponse();
+ for(let i=0;i<10;i++)assert.equal((await f.call('POST','/teacher/wordlist',{consent:true,text:'cat'})).status,200);
+ assert.equal((await f.call('POST','/teacher/wordlist',{consent:true,text:'cat'})).status,429);
+ assert.equal((await f.call('POST','/admin/access',{secret},'')).status,200);
+});
+test('word-list extraction uses only each invited teacher key and respects disabled or missing keys',async()=>{
+ const f=fixture({TEACHER_KEY_ENCRYPTION_SECRET:'a-test-only-encryption-secret-32-bytes'}),one=await invited(f),two=await invited(f,'teacher-two');
+ const auth=[];f.service.connectionFetcher=async(url,init)=>{auth.push(init.headers.Authorization);return extractionResponse();};
+ const input={consent:true,text:'1. cat'};
+ assert.equal((await f.call('POST','/teacher/wordlist',input,one.token)).status,503);
+ assert.equal((await f.call('PUT','/teacher/keys',{openrouter:'personal-one-router-key'},one.token)).status,200);
+ assert.equal((await f.call('PUT','/teacher/keys',{openrouter:'personal-two-router-key'},two.token)).status,200);
+ assert.equal((await f.call('POST','/teacher/wordlist',input,one.token)).status,200);
+ assert.equal((await f.call('POST','/teacher/wordlist',input,two.token)).status,200);
+ assert.deepEqual(auth,['Bearer personal-one-router-key','Bearer personal-two-router-key']);
+ for(const vars of [{AI_ENABLED:'false'},{OPENROUTER_API_KEY:undefined}]) {
+  const g=fixture(vars);let calls=0;g.service.connectionFetcher=async()=>{calls++;return extractionResponse();};
+  assert.equal((await g.call('POST','/teacher/wordlist',input)).status,503);assert.equal(calls,0);
+ }
+});
+
 test('teacher spelling jobs request only sentences and recover their purpose without vocabulary cache reuse',async()=>{
  let received;
  const f=fixture({},async request=>{received=request;return {records:request.words.map(word=>({word,sentence:`The tailor used the ${word} to make a shirt.`})),tokens:100};});
