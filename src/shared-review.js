@@ -274,5 +274,8 @@ function initSharedReview() {
   } catch (error) { if(sharedReview===review)$('shared-ready-status').textContent=error.message; }
  };
  $('shared-start').onclick = startSharedReview;
- window.addEventListener('hashchange', openSharedReview);
+ window.addEventListener('hashchange', () => {
+  if(location.hash && document.getElementById(location.hash.slice(1)))return;
+  openSharedReview();
+ });
 }

@@ -5,6 +5,17 @@ const SharedReview = require('../src/shared-review.js');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
+test('in-page section links keep the current workspace while pack navigation still opens the shared route',()=>{
+ let listener,calls=0;
+ const context=vm.createContext({window:{addEventListener:(type,callback)=>{if(type==='hashchange')listener=callback;}},
+  location:{hash:'#workspace-audio-title'},document:{getElementById:id=>id==='workspace-audio-title'?{}:null},$:()=>({})});
+ vm.runInContext(fs.readFileSync('src/shared-review.js','utf8'),context);
+ context.openSharedReview=()=>calls++;vm.runInContext('initSharedReview()',context);
+ listener();assert.equal(calls,0);
+ context.location.hash='#pack=student-set';listener();assert.equal(calls,1);
+ context.location.hash='';listener();assert.equal(calls,2);
+});
+
 test('shared reviews honor the assigned mode and handle older and spelling-only packs', () => {
  const vocab = [{word:'contract',vocabulary:{definition:'An agreement.'}}];
  const spelling = [{word:'contract',vocabulary:null}];
