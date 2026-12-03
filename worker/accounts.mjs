@@ -51,7 +51,7 @@ export class TeacherAccounts {
   }
 
   writeLibrary(identity,library,revision) {
-    this.s.sql.exec('INSERT INTO teacher_libraries VALUES (?, ?, ?) ON CONFLICT(owner) DO UPDATE SET revision = excluded.revision, value = excluded.value',identity.teacherId,revision,JSON.stringify(library));
+    this.s.sql.exec('INSERT INTO teacher_libraries (owner,revision,value) VALUES (?, ?, ?) ON CONFLICT(owner) DO UPDATE SET revision = excluded.revision, value = excluded.value',identity.teacherId,revision,JSON.stringify(library));
     return {revision,library};
   }
 
@@ -295,6 +295,7 @@ export class TeacherAccounts {
     const pack = validatePack(input.pack,{allowSpellingOnly:true,allowDraft:true});
     const generationSettings = input.generationSettings === undefined ? undefined : parseSettings(input.generationSettings,true);
     const owner = identity.teacherId;
+    let created=false;
     const record = this.s.atomic(() => {
       if (!this.unchanged(identity)) fail(409,'account_changed','Your account changed. Reload and try again.');
       this.s.media.assertAssets(pack,owner);
@@ -316,13 +317,14 @@ export class TeacherAccounts {
         const cached = old || this.cachedPrompt(owner,prompt);
         return {...prompt,word:word.word,status:cached ? 'ready' : 'pending',...(cached ? {cacheKey:cached.cacheKey,provider:cached.provider,voice:cached.voice,...(cached.imported ? {imported:true} : {})} : {})};
       }));
+      created=!existing;
       const saved = {pack,recordings,...((generationSettings ?? existing?.generationSettings) ? {generationSettings:generationSettings ?? existing.generationSettings} : {})};
       this.writeSet(owner,saved);
       this.s.sql.exec('INSERT OR REPLACE INTO teacher_audio_queue VALUES (?, ?, ?, ?)',owner,pack.id,pack.version,!input.deferAudio && recordings.some(r => r.status !== 'ready') ? this.s.now() : null);
       return saved;
     });
     await this.s.scheduleAudio();
-    return this.setDetail(owner,record);
+    return {...await this.setDetail(owner,record),created};
   }
 
   cachedPrompt(owner,prompt) {

@@ -749,6 +749,7 @@ async function autosaveTeacherSet(list) {
    throw error;
   }
   if (ai.token !== token || state !== owner) return;
+  list.lastSaveCreated=saved.created===true;
   list.packId = saved.pack.id; list.remoteVersion = saved.pack.version; save();
   if (list.updatedAt !== stamp || (list.packVersion || 1)!==pack.version) return;
   list.packVersion = saved.pack.version;
@@ -1594,6 +1595,7 @@ function initTeacher() {
   }
   if (request !== teacherLoginRequest || ai.token !== response.token) return;
   if(role==='teacher' && typeof loadTeacherLibrary==='function')await loadTeacherLibrary();
+  if(request!==teacherLoginRequest || ai.token!==response.token)return;
   const reference = JSON.parse(localStorage.getItem(generationStorageKey()) || 'null');
   try { await restoreTeacherGeneration(reference); }
   catch (error) { if (ai.token === response.token) teacherStatus('Previous job could not be reopened. '+error.message); }

@@ -52,6 +52,7 @@ const Library = (() => {
   return validate(result);
  }
  const equal = (a,b) => JSON.stringify(validate(a))===JSON.stringify(validate(b));
- return {empty,validate,apply,path,equal};
+ const folderOf=(snapshot,setId)=>Object.hasOwn(snapshot.placements,setId)?snapshot.placements[setId]:null;
+ return {empty,validate,apply,path,equal,folderOf};
 })();
 if(typeof module==='object' && module.exports)module.exports=Library;

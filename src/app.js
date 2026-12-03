@@ -306,7 +306,8 @@ $('split-list').onclick=async()=>{
   const lists=groups.map((words,index)=>addList(name+' ('+(index+1)+')',words,draftDefinitions(words),presetForGrade(Number($('create-list-grade').value))));
   save();renderSetup();$('create-list-dialog').close();status('Split the words into '+groups.length+' lists.');
   const saved=[];
-  for(const list of lists){if(state!==owner || ai.token!==token)return;if(!rememberPlacement(list,destination))continue;try{if(!libraryStandalone())await autosaveTeacherSet(list);if(state===owner && ai.token===token)saved.push(list);}catch(error){libraryMessage('Some sets are saved only on this device. Retry their private save. '+error.message);}}
+  for(const list of lists)if(!rememberPlacement(list,destination))return;
+  for(const list of lists){if(state!==owner || ai.token!==token)return;try{if(!libraryStandalone())await autosaveTeacherSet(list);if(state===owner && ai.token===token)saved.push(list);}catch(error){libraryMessage('Some sets are saved only on this device. Retry their private save. '+error.message);}}
   if(state===owner && ai.token===token)await placeCreatedSets(saved,destination);
  }catch(error){editorStatus(error.message);}
 };

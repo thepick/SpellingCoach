@@ -717,15 +717,19 @@ function previewPack(pack) {
  pendingPackCreation=typeof libraryEnabled==='function' && libraryEnabled()?{folderId:libraryDestination()}:null;
  pendingPack = Vocabulary.validatePack(pack);
  $('pack-preview-text').textContent = pendingPack.name + ' · ' + pendingPack.words.length + ' words · Version ' + pendingPack.version +
-  ' · ' + pendingPack.words.filter(row => row.vocabulary?.status === 'approved').length + ' approved definitions';
+  ' · ' + pendingPack.words.filter(row => row.vocabulary?.status === 'approved').length + ' approved definitions'+(pendingPackCreation?' · New set folder: '+libraryDestinationText(pendingPackCreation.folderId)+' (existing sets keep their location)':'');
  $('pack-preview-status').textContent = '';
  $('pack-preview').showModal();
 }
 
 async function importPack(pack, origin, creation) {
- const owner = state;
+ const owner = state,token=ai.token,root=ai.root;
  let list = findPackList(pack.id, origin);
- const fresh = !list;
+ const fresh = !list;let creating=fresh && !!creation;
+ if(creating && ai.role==='teacher' && token){
+  try{await service('/teacher/sets/'+encodeURIComponent(Dictation.canonicalPackId(pack.id)),{root,token});creating=false;}catch(error){if(error.status!==404)throw error;}
+  if(state!==owner || ai.token!==token || ai.root!==root)throw Error('The workspace changed. Import cancelled.');
+ }
  const before = list && structuredClone({progress: state.progress[list.id], learning: state.learning[list.id],
   familiar: state.familiar[list.id], selection: state.settings.selected[list.id]});
  const previousListId = listId;
@@ -738,7 +742,7 @@ async function importPack(pack, origin, creation) {
   const plan = Vocabulary.planPackUpdate(current, pack);
   if (plan.action === 'older' || plan.action === 'unchanged') {
    if (origin && !list.sharedOrigin) { list.sharedOrigin = origin; save(); }
-   listId = list.id; renderSetup(); return 'This pack is already up to date.';
+   listId = list.id; renderSetup(); return creation?{message:'This pack is already up to date.',created:false,localId:list.id}:'This pack is already up to date.';
   }
   for (const key of [...plan.changedWords, ...plan.removedWords]) {
    const data = state.learning[list.id]?.[key];
@@ -760,12 +764,12 @@ async function importPack(pack, origin, creation) {
  }
  listId = list.id;
  try {
-  if(fresh && creation && !rememberPlacement(list,creation.folderId))throw Error('The folder destination could not be saved.');
+  if(creating && !rememberPlacement(list,creation.folderId))throw Error('The folder destination could not be saved.');
   await saveVocabulary(list, pack.words, {name: pack.name, words, packId: pack.id, packVersion: pack.version, media:pack.media, ...(origin ? {sharedOrigin: origin} : {})});
  } catch (error) {
   if (state !== owner) throw error;
   if (fresh) {
-   if(creation && list.vocabKey){save();throw error;}
+   if(creation && list.vocabKey){if(list.remoteConflict && state.library)state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>p.localId!==list.id);save();throw error;}
    state.lists = state.lists.filter(row => row !== list); delete state.settings.selected[list.id];
    if(state.library)state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>p.localId!==list.id);
   }
@@ -776,7 +780,8 @@ async function importPack(pack, origin, creation) {
   listId = previousListId;
   throw error;
  }
- return 'Imported “' + pack.name + '”.';
+ if(creating && ai.role==='teacher' && token && !list.lastSaveCreated){creating=false;state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>p.localId!==list.id);save();}
+ const message='Imported “'+pack.name+'”.';return creation?{message,created:creating,localId:list.id}:message;
 }
 
 async function exportFullBackup() {
@@ -1269,13 +1274,14 @@ function initCoach() {
  };
  $('pack-decline').onclick = () => $('pack-preview').close();
  $('pack-accept').onclick = async () => {
+  const owner=state,token=ai.token,creation=pendingPackCreation,pack=pendingPack;
   $('pack-accept').disabled = true;
   try {
-   const owner=state,token=ai.token,creation=pendingPackCreation,pack=pendingPack;
-   const message = await importPack(pack,undefined,creation);if(state!==owner || ai.token!==token)return; $('pack-preview').close(); status(message);
-   const list=findPackList(pack.id);if(creation && list && state.library.pendingPlacements.some(p=>p.localId===list.id))await placeCreatedSets([list],creation.folderId);
-  } catch (error) { $('pack-preview-status').textContent = error.message; }
-  finally { $('pack-accept').disabled = false; }
+   const result=await importPack(pack,undefined,creation);if(state!==owner || ai.token!==token)return;$('pack-preview').close();status(typeof result==='string'?result:result.message);
+   const list=typeof result==='object' && result.created?state.lists.find(l=>l.id===result.localId):null;
+   if(list)await placeCreatedSets([list],creation.folderId);
+  }catch(error){if(state===owner && ai.token===token)$('pack-preview-status').textContent=error.message;}
+  finally{if(state===owner && ai.token===token)$('pack-accept').disabled=false;}
  };
  $('export-json').onclick = () => exportFullBackup().catch(error => { $('backup-status').textContent = error.message; });
  $('import-json').onclick = () => $('json-file').click();

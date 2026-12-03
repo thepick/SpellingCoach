@@ -43,7 +43,8 @@ test('library owner isolation, revocation, request bounds and deletion rollback'
 
 test('set deletion atomically cleans membership, advances root deletion revision, and retains published packs',async()=>{
  const f=fixture();const pack={kind:'spellingcoach-pack',v:1,id:'library-lesson',version:1,name:'Lesson',words:[{word:'cat',vocabulary:null}]};
- assert.equal((await f.call('POST','/teacher/sets',{pack,expectedVersion:0})).status,200);
+ const created=await f.call('POST','/teacher/sets',{pack,expectedVersion:0});assert.equal(created.status,200);assert.equal(created.data.created,true);
+ assert.equal((await f.call('POST','/teacher/sets',{pack,expectedVersion:0})).data.created,false);
  const library={v:1,folders:[{id:'f_unit',parentId:null,name:'Unit'}],placements:{'library-lesson':'f_unit'}};
  assert.equal((await f.call('PUT','/teacher/library',{expectedRevision:0,library})).status,200);
  const content=f.db.prepare('SELECT * FROM teacher_sets').all(),queue=f.db.prepare('SELECT * FROM teacher_audio_queue').all();
