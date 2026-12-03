@@ -20,7 +20,7 @@ function harness(seed=true){
  const c=vm.createContext({Blob,File,Uint8Array,DataView,TextDecoder,TextEncoder,Map,Set,URL,crypto:globalThis.crypto,structuredClone,fflate,Vocabulary,Learning,Dictation,MediaModel,SetArchive,
   $:get,KEY:'fixture',mediaScope:()=> 'fixture',state:{lists:[list],settings:{selected:{fixture:['demote']}},learning:{},familiar:{}},ai:{role:'offline',token:''},listId:list.id,
   wordKey:word=>String(word).normalize('NFC').trim().toLowerCase(),dictionary:()=>Object.create(null),now:()=> 'now'+(++counter),newListId:()=> 'new'+(++counter),
-  renderSetup(){},status(){},teacherStatus(){},autosaveTeacherSet:async()=>{},showTeacherTools:async()=>{},save:()=>true,
+  show(){},renderSetup(){},status(){},teacherStatus(){},autosaveTeacherSet:async()=>{},showTeacherTools:async()=>{},save:()=>true,
   createImageBitmap:async()=>({width:1,height:1,close(){}}),document:{createElement(){return get('element');}},
  });
  vm.runInContext(fs.readFileSync('src/imports.js','utf8'),c);

@@ -348,6 +348,7 @@ export class VocabularyService {
       words: words.filter((word) => word.content).map((word) => JSON.parse(word.content)),
       failedWords: words.filter((word) => word.status === 'failed').map((word) => word.word),
       definitions: job.definitions || [],
+      ...(job.purpose ? {purpose:job.purpose} : {}),
       ...(job.retryAt ? { retryAt: job.retryAt } : {}),
       ...(job.message ? { message: job.message } : {})
     };
@@ -356,7 +357,9 @@ export class VocabularyService {
   createJob(input, identity, idempotencyKey, regenerate) {
     const teacher = identity.role === 'teacher';
     requireInput(shape(input, regenerate
-      ? ['word', 'settings', 'item', 'questionId', 'previous'] : ['words', 'settings','definitions']), 'Unrecognized generation parameters.');
+      ? ['word', 'settings', 'item', 'questionId', 'previous'] : ['words', 'settings','definitions','purpose']), 'Unrecognized generation parameters.');
+    const purpose = input.purpose;
+    requireInput(purpose === undefined || teacher && !regenerate && purpose === 'spelling', 'Choose a valid teacher generation purpose.');
     const settings = parseSettings(input.settings ?? {}, teacher);
     const words = normalizedWords(regenerate ? [input.word] : input.words);
     const definitions = parseDefinitions(input.definitions,words,teacher);
@@ -374,7 +377,7 @@ export class VocabularyService {
       regeneration = { item, previous: input.previous, questionId: input.questionId };
     }
     if (idempotencyKey !== null) requireInput(shortId(idempotencyKey), 'Invalid request identifier.');
-    const fingerprint = JSON.stringify({ words, settings, regeneration,...(definitions.length?{definitions}:{}) });
+    const fingerprint = JSON.stringify({ words, settings, regeneration,...(definitions.length?{definitions}:{}),...(purpose?{purpose}:{}) });
     return this.atomic(() => {
       const now = this.now();
       const day = localDay(now);
@@ -390,7 +393,7 @@ export class VocabularyService {
         }
       }
       const entries = words.map((word) => {
-        const cache = settings.reuseApproved && !regenerate && !definitions.some(entry=>entry.word===word)
+        const cache = !purpose && settings.reuseApproved && !regenerate && !definitions.some(entry=>entry.word===word)
           ? this.one('SELECT content FROM cache WHERE key = ?', cacheKey(word, settings)) : null;
         const entry = cache && JSON.parse(cache.content);
         return { word, status: entry?.word === word ? 'cached' : 'pending', content: entry?.word === word ? cache.content : null };
@@ -427,7 +430,7 @@ export class VocabularyService {
       if (cached) this.charge(day, 'cacheHits', cached);
       this.charge(day, 'wordLookups', entries.length);
       const job = {
-        id: crypto.randomUUID(), classId: identity.classId, epoch: identity.epoch, createdAt: now, settings, regeneration, definitions,
+        id: crypto.randomUUID(), classId: identity.classId, epoch: identity.epoch, createdAt: now, settings, regeneration, definitions, ...(purpose?{purpose}:{}),
         status: uncached ? 'ready' : 'complete', batchSize: INITIAL_BATCH, failures: 0, idempotencyKey, fingerprint
       };
       this.sql.exec('INSERT INTO jobs VALUES (?, ?, ?, ?)', job.id, identity.sid, now, JSON.stringify(job));
@@ -494,13 +497,13 @@ export class VocabularyService {
       }
       const day = localDay(now);
       const words = batch.map(({ word }) => word);
-      let budget = tokenBudget(words, job.settings, job.regeneration,job.definitions);
+      let budget = tokenBudget(words, job.settings, job.regeneration,job.definitions,job.purpose);
       const prefix = identity.role === 'teacher' && !identity.isAdmin ? identity.teacherId + ':' : '';
       const tokensLeft = LIMITS.tokens - this.meter(day, prefix + 'tokens');
       while (words.length > 1 && budget.reservedTokens > tokensLeft) {
         words.pop();
         batch.pop();
-        budget = tokenBudget(words, job.settings, job.regeneration,job.definitions);
+        budget = tokenBudget(words, job.settings, job.regeneration,job.definitions,job.purpose);
       }
       if (this.meter(day, prefix + 'calls') >= LIMITS.calls || budget.reservedTokens > tokensLeft) {
         return { detail: this.defer(job, 'The daily AI budget is used up.', nextDay(now)) };
@@ -519,7 +522,7 @@ export class VocabularyService {
       while (target.provider === 'groq' && words.length > 1 && budget.providerTokens > 8000) {
         words.pop();
         batch.pop();
-        budget = tokenBudget(words, job.settings, job.regeneration,job.definitions);
+        budget = tokenBudget(words, job.settings, job.regeneration,job.definitions,job.purpose);
       }
       const lease = randomId();
       this.sql.exec('INSERT INTO leases VALUES (?, ?, ?)', lease, id, now + LEASE);
@@ -549,16 +552,16 @@ export class VocabularyService {
     let result;
     try {
       result = await this.fetcher({
-        target, words, settings: reservedJob.settings, regeneration: reservedJob.regeneration,definitions:reservedJob.definitions,
+        target, words, settings: reservedJob.settings, regeneration: reservedJob.regeneration,definitions:reservedJob.definitions,purpose:reservedJob.purpose,
         maxCompletionTokens: budget.maxCompletionTokens, now
       });
     } catch {
       result = { records: [], unavailable: true };
     }
     const definitions = new Map((reservedJob.definitions || []).map(entry=>[entry.word,entry.definition]));
-    const records = Array.isArray(result.records) ? result.records.map(record=>record && definitions.has(record.word)
+    const records = Array.isArray(result.records) && reservedJob.purpose !== 'spelling' ? result.records.map(record=>record && definitions.has(record.word)
       ? {...record,definition:definitions.get(record.word)} : record) : result.records;
-    const valid = generatedRecords(records, words, reservedJob.settings, reservedJob.regeneration);
+    const valid = generatedRecords(records, words, reservedJob.settings, reservedJob.regeneration, reservedJob.purpose);
     return this.atomic(() => {
       const job = this.readJob(id, identity);
       // An expired reservation stays charged when its outcome is unknown.

@@ -200,7 +200,7 @@ async function savePortableSetImport(){
   throw error;
  }
  if(state!==owner || ai.token!==token)return;
- state.settings.selected[list.id]=list.words.slice();save();termImport=null;$('terms-import-panel').hidden=true;renderSetup();
+ state.settings.selected[list.id]=list.words.slice();save();termImport=null;$('terms-import-panel').hidden=true;renderSetup();show('setup-screen');
  let message='Set imported. '+imported.length+' recordings restored.';
  if(options.audio && bundle?.manifest.missingAudio.length)message+=' '+bundle.manifest.missingAudio.length+' recordings were not ready when exported; none were regenerated.';
  archiveImports.set(list.id,owner);

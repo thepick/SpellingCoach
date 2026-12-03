@@ -28,6 +28,39 @@ const draft = (word) => {
   return { word, definition, partOfSpeech, examples, clozeQuestions: clozeQuestions.map(({ id, ...question }) => question), meaningDistractors, acceptedSpellings };
 };
 
+test('teacher spelling jobs request only sentences and recover their purpose without vocabulary cache reuse',async()=>{
+ let received;
+ const f=fixture({},async request=>{received=request;return {records:request.words.map(word=>({word,sentence:`The tailor used the ${word} to make a shirt.`})),tokens:100};});
+ const {cacheKey,DEFAULT_SETTINGS}=await import('./validation.mjs');
+ f.db.prepare('INSERT INTO cache VALUES (?, ?, ?, ?)').run(cacheKey('textile',DEFAULT_SETTINGS),'older-pack','textile',JSON.stringify(approved('textile')));
+ const created=await f.call('POST','/generate',{words:['textile'],purpose:'spelling'});
+ assert.equal(created.status,201);assert.equal(created.data.purpose,'spelling');assert.equal(created.data.counts.cached,0);
+ const result=await f.call('POST','/jobs/'+created.data.id+'/step');
+ assert.equal(received.purpose,'spelling');assert.equal(result.data.status,'complete');
+ assert.equal(result.data.words[0].vocabulary,null);assert.match(result.data.words[0].spelling.sentence,/textile/);
+ assert.equal((await f.call('GET','/jobs/'+created.data.id)).data.purpose,'spelling');
+ assert.equal((await f.call('POST','/generate',{words:['textile']})).data.counts.cached,1);
+ const token=await f.createClass('student');
+ assert.equal((await f.call('POST','/generate',{words:['textile'],purpose:'spelling'},token)).status,400);
+ assert.equal((await f.call('POST','/generate',{words:['textile'],purpose:'other'})).status,400);
+});
+
+test('spelling provider schema excludes vocabulary and rejects extra or unsafe sentence output',async()=>{
+ const {DEFAULT_SETTINGS,generatedRecords}=await import('./validation.mjs');
+ let body;
+ await requestVocabulary({target:{provider:'groq',endpoint:'https://example.test',model:'fixture',key:'fake'},
+  words:['textile'],settings:DEFAULT_SETTINGS,purpose:'spelling',maxCompletionTokens:1000,fetchRequest:async(url,init)=>{
+   body=JSON.parse(init.body);
+   return Response.json({choices:[{finish_reason:'stop',message:{content:'{"records":[]}'}}]});
+  }});
+ const fields=body.response_format.json_schema.schema.properties.records.items.properties;
+ assert.deepEqual(Object.keys(fields),['word','sentence']);assert.match(body.messages[0].content,/spelling sentence/i);
+ const results=generatedRecords([{word:'textile',sentence:'No target here.'},{word:'solid',sentence:'The solid keeps its shape.'}],['textile','solid'],DEFAULT_SETTINGS,null,'spelling');
+ assert.equal(results.size,1);assert.equal(results.get('solid').vocabulary,null);
+ assert.equal(generatedRecords([{word:'solid',sentence:'The solid <script>bad</script>.'}],['solid'],DEFAULT_SETTINGS,null,'spelling').size,0);
+ assert.equal(generatedRecords([{word:'solid',sentence:'The solid stays firm.',definition:'Extra output.'}],['solid'],DEFAULT_SETTINGS,null,'spelling').size,0);
+});
+
 test('generation carries supplied meanings through saved jobs and bypasses unrelated cached vocabulary',async()=>{
   const {cacheKey,DEFAULT_SETTINGS}=await import('./validation.mjs');
   let received;

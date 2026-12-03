@@ -3,8 +3,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const page=fs.readFileSync('src/page.html','utf8');
 
-test('Share precedes word review and Copy sits beside the generated student link',()=>{
- assert(page.indexOf('id="workspace-share-slot"')<page.indexOf('id="workspace-vocabulary"'));
+test('Terms and Audio precede Share and Copy sits beside the generated student link',()=>{
+ assert(page.indexOf('id="workspace-words-editor"')<page.indexOf('id="workspace-audio-list"'));
+ assert(page.indexOf('id="workspace-audio-list"')<page.indexOf('id="workspace-share-slot"'));
  assert.match(page,/<div class="student-link-row"><input id="ai-student-link"[^>]*><button[^>]*id="ai-share"[^>]*>Copy<\/button><\/div>/);
  assert(!page.includes('More drafting options for this set'));
  assert(!page.includes('Vocabulary reuse'));assert(!page.includes('id="ai-publish-cache"'));
@@ -28,8 +29,10 @@ test('student example sentences remain part of ordinary vocabulary review',()=>{
  assert(/id="vocab-word-next"/.test(page));
 });
 
-test('the combined generation action stays visible above the vocabulary disclosure',()=>{
- assert(page.indexOf('id="workspace-generation-slot"')<page.indexOf('id="workspace-vocabulary"'));
+test('full vocabulary generation is optional while spelling preparation is in Audio',()=>{
+ const optional=page.slice(page.indexOf('id="workspace-vocabulary"'),page.indexOf('id="workspace-mode-slot"'));
+ assert(optional.includes('id="workspace-generation-slot"'));
+ assert(page.indexOf('id="workspace-prepare-spelling"')<page.indexOf('id="workspace-audio-list"'));
  assert.equal((page.match(/id="ai-generate"/g)||[]).length,1);
  assert.match(page,/id="ai-generate">Generate sentences and audio<\/button>/);
 });

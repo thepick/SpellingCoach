@@ -81,24 +81,31 @@ const themePreference = (() => {
 </div></section>
 <section id="prepare-share-screen" class="screen panel" hidden aria-labelledby="workspace-title">
  <header class="row between workspace-heading"><div><h1 id="workspace-title" tabindex="-1">Prepare &amp; share</h1><p id="workspace-set-name" class="subhead"></p></div><div class="actions"><button id="workspace-back" type="button" class="ghost">Back to sets</button><button id="workspace-teacher-settings" type="button" class="ghost">Teacher settings</button></div></header>
+ <nav class="workspace-sections" aria-label="Set preparation"><a href="#workspace-words-title">Terms</a><a href="#workspace-audio-title">Audio</a><a href="#teacher-publishing-title">Share</a></nav>
  <section class="workspace-section workspace-words" aria-labelledby="workspace-words-title">
-  <h2 id="workspace-words-title">Words</h2><div class="actions"><button id="workspace-import-terms" type="button" class="secondary">Import Set</button><button id="workspace-export-images" type="button" class="ghost">Export Set</button></div><details id="workspace-words-editor"><summary>Edit words <span id="workspace-words-summary" class="hint"></span></summary>
+  <h2 id="workspace-words-title" tabindex="-1">Terms</h2><details id="workspace-words-editor" open><summary>Edit terms <span id="workspace-words-summary" class="hint"></span></summary>
   <div class="stack"><div><label for="workspace-name">Set name</label><input id="workspace-name" type="text" maxlength="80" autocomplete="off" required></div>
    <div><label for="workspace-words">Words to practice</label><textarea id="workspace-words" rows="7" spellcheck="false" aria-describedby="workspace-words-help" required></textarea><p id="workspace-words-help" class="hint">Up to 200 words or phrases, one per line. Word changes save automatically and prepare paid Paul recordings. Unchanged recordings are reused.</p></div></div>
   <div class="workspace-save-status"><p id="workspace-word-status" class="status" role="status"></p><button id="workspace-save-retry" type="button" class="secondary" hidden>Retry saving</button></div>
   </details>
-  <p id="audio-word-summary" class="hint" role="status"></p><button id="workspace-fix-keys" type="button" class="secondary" hidden>Connect OpenRouter for recordings</button>
+  <div class="actions"><button id="workspace-import-terms" type="button" class="ghost">Import Set</button><button id="workspace-export-images" type="button" class="ghost">Export Set</button></div>
+ </section>
+ <section id="workspace-audio" class="workspace-section stack" aria-labelledby="workspace-audio-title">
+  <div class="row between"><h2 id="workspace-audio-title" tabindex="-1">Audio</h2><label class="audio-filter">Show<select id="workspace-audio-filter"><option value="all">All terms</option><option value="attention">Needs attention</option></select></label></div>
+  <p id="audio-word-summary" class="hint" role="status"></p><p class="hint">Paul reads the word, a spelling sentence, then the word again. Listen to check pronunciation.</p>
+  <div class="actions"><button id="workspace-prepare-spelling" type="button">Prepare missing sentences and audio</button><button id="workspace-retry-audio" type="button" class="secondary" hidden>Retry failed recordings</button><button id="workspace-fix-keys" type="button" class="secondary" hidden>Connect OpenRouter for recordings</button></div>
+  <p id="workspace-audio-progress" class="status" role="status"></p><div id="workspace-audio-list" class="audio-list"></div>
   <details id="workspace-audio-details"><summary>Recording details</summary><div id="workspace-audio-slot"></div></details>
  </section>
- <section class="workspace-section stack" aria-label="Generate sentences and audio"><h2>Sentences and audio</h2><p id="workspace-settings-summary" class="hint"></p><p class="hint">One button creates missing examples, fill-in-the-blank sentences, and their audio at this set's reading grade. Existing wording and recordings are kept. Review the results below before sharing.</p><div id="workspace-generation-slot"></div></section>
- <div id="workspace-mode-slot" class="workspace-section"></div>
- <div id="workspace-share-slot" class="workspace-section"></div>
- <details id="workspace-vocabulary" class="workspace-section"><summary>Sentences & pronunciation <span id="workspace-vocabulary-summary" class="hint">Optional</span></summary><div class="workspace-vocabulary-body stack">
+ <details id="workspace-vocabulary" class="workspace-section"><summary>Vocabulary &amp; pictures <span id="workspace-vocabulary-summary" class="hint">Optional</span></summary><div class="workspace-vocabulary-body stack">
+  <div class="stack"><h2>Optional vocabulary</h2><p id="workspace-settings-summary" class="hint"></p><p class="hint">Generate definitions, examples, practice sentences, and their audio. Existing wording and recordings are kept. Review and approve vocabulary before sharing it.</p><div id="workspace-generation-slot"></div></div>
   <div class="workspace-approval-bar"><p id="workspace-review-count" class="hint" role="status" tabindex="-1"></p><button id="workspace-approve-all" type="button">Approve all</button></div>
-  <details><summary>More review actions</summary><div class="actions"><button id="workspace-prepare-spelling" type="button" class="secondary">Prepare spelling sentences</button><button id="workspace-edit-vocabulary" type="button" class="secondary">Edit vocabulary</button></div></details>
+  <details><summary>More review actions</summary><div class="actions"><button id="workspace-edit-vocabulary" type="button" class="secondary">Edit vocabulary</button></div></details>
   <details><summary>Image display</summary><div class="stack"><p id="images-storage-usage" class="hint" role="status"></p><label for="images-display">Show images in</label><select id="images-display"><option value="practice">Study and vocabulary practice</option><option value="study">Study only</option><option value="hidden">Hide images</option></select><label class="checkline"><input id="images-tests" type="checkbox"> Also allow images in formal vocabulary tests</label><p class="hint">Images stay hidden during spelling. Save privately, then update the student link to share changes.</p></div></details><div id="workspace-generated-list" class="stack" aria-label="Generated vocabulary and recordings"></div>
   <div id="workspace-review" hidden aria-label="Vocabulary review"></div>
  </div></details>
+ <div id="workspace-mode-slot" class="workspace-section"></div>
+ <div id="workspace-share-slot" class="workspace-section"></div>
  <p id="workspace-status" class="status" role="status"></p>
 </section>
 <dialog id="tools-dialog" class="tools-dialog" aria-labelledby="tools-title"><div class="tools-panel">
@@ -265,7 +272,7 @@ const themePreference = (() => {
 </main></div>
 <div id="pause-overlay" class="overlay" hidden><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="pause-title"><h2 id="pause-title">Practice paused</h2><p class="muted">Your word list is hidden while practice is paused.</p><div class="actions"><button id="resume-practice">Resume practice</button><button id="end-session" class="secondary">End session</button><button id="back-setup" class="ghost">Return to setup</button></div></section></div>
 <div id="test-output" hidden></div>
-<section id="terms-import-panel" class="workspace-section terms-import-panel stack" hidden aria-labelledby="terms-import-title">
+<section id="terms-import-panel" class="screen panel terms-import-panel stack" hidden aria-labelledby="terms-import-title">
  <div class="row between"><h2 id="terms-import-title" tabindex="-1">Import Set</h2><button id="terms-close" type="button" class="ghost">Close import</button></div>
  <fieldset class="transfer-components"><legend>Include</legend><label class="checkline"><input id="terms-include-terms" type="checkbox" checked> Terms &amp; definitions</label><label class="checkline"><input id="terms-include-audio" type="checkbox" disabled> Audio</label><label class="checkline"><input id="terms-include-images" type="checkbox" checked> Images</label></fieldset><details id="terms-format-guide" class="import-guide"><summary>CSV format and adding images</summary><div class="stack">
   <p>Use one row per term, with a <strong>term</strong> column and a <strong>definition</strong> column. Add an optional <strong>image</strong> column containing the image filename. Up to 200 terms per set.</p>

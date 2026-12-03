@@ -21,6 +21,14 @@ For local login testing, define distinct dummy values of at least 32 characters 
 
 ## Production setup
 
+### Terms and audio workspace
+
+Teachers prepare terms, review compact recording rows, then explicitly create or update a student link. Vocabulary generation and pictures remain optional. Direct audio editing retains canonical spelling separately from pronunciation wording. The displayed recording state matches both the prompt key and exact current speech text.
+
+Teacher `POST /generate` accepts optional `purpose: "spelling"`. These jobs use the existing authenticated queue, limits, idempotency, retry, and recovery rules, but request only a sentence per word and bypass vocabulary cache entries. Job details retain the purpose. Validated results carry `vocabulary: null` and `spelling`; the client fills only missing spelling sentences without replacing vocabulary, images, or teacher pronunciation edits. Omitting the purpose retains vocabulary generation. Students and regeneration requests cannot select a purpose.
+
+Private saves continue preparing missing paid Paul recordings; unchanged exact recordings are reused. Browsing the workspace and listening to existing recordings do not request new synthesis. The interface never publishes private edits automatically.
+
 ### Invited teachers and personal provider keys
 
 The WordLab deployment enables teacher vocabulary drafting (`AI_ENABLED=true`) and leaves student generation disabled. An owner can pause drafting in the operator settings. To stop all future provider calls at deployment, set both `AI_ENABLED` and `AUDIO_ENABLED` to false. Calls already accepted by a provider cannot be recalled.

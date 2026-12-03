@@ -151,10 +151,13 @@ function imageEditControls(row,list) {
  const warning=document.createElement('p');warning.className='hint';warning.textContent='Choose a file or paste a copied image while editing here. Review labels in the picture and its description; they should not reveal the answer during practice.';body.append(warning);return details;
 }
 
+let termImportReturn='setup-screen';
 function openTermImport() {
  if(!canLeaveVocabularyEditor())return;
+ if(typeof canLeaveSpellingAudio==='function' && !canLeaveSpellingAudio())return;
  const panel=$('terms-import-panel');
- const home=entryPage==='teacher' && !$('prepare-share-screen').hidden?$('prepare-share-screen'):$('setup-screen');home.append(panel);panel.hidden=false;
+ termImportReturn=entryPage==='teacher' && !$('prepare-share-screen').hidden?'prepare-share-screen':'setup-screen';
+ show('terms-import-panel');
  if($('create-list-dialog').open)$('create-list-dialog').close();
  if($('tools-dialog').open)$('tools-dialog').close();
  const target=$('terms-target');target.replaceChildren();
@@ -258,7 +261,7 @@ async function saveLegacyTermImport() {
  if(typeof savePortableSetImport==='function'){archiveImports.set(list.id,draft.owner);try{await autosaveTeacherSet(list);}finally{if(archiveImports.get(list.id)===draft.owner)archiveImports.delete(list.id);}}}
  catch(e){if(!list.vocabKey && fresh && state===draft.owner){state.lists=state.lists.filter(l=>l!==list);delete state.settings.selected[list.id];listId=oldListId;}else if(importActive(draft)){const option=document.createElement('option');option.value=list.id;option.textContent='Retry saved set: '+list.name;$('terms-target').append(option);$('terms-target').value=list.id;state.settings.selected[list.id]=list.words.slice();save();}throw e;}
  if(!importActive(draft))return;
- state.settings.selected[list.id]=list.words.slice();save();$('terms-import-panel').hidden=true;termImport=null;renderSetup();status('Imported '+added+' new terms; '+changed+' replaced; '+unchanged+' preserved. Review and approve vocabulary before publishing.');
+ state.settings.selected[list.id]=list.words.slice();save();$('terms-import-panel').hidden=true;termImport=null;renderSetup();show('setup-screen');status('Imported '+added+' new terms; '+changed+' replaced; '+unchanged+' preserved. Review and approve vocabulary before publishing.');
  if(ai.role==='teacher')$('teacher-open-publishing').click();
 }
 async function zipBlob(files){return new Promise((resolve,reject)=>fflate.zip(files,{level:1},(error,bytes)=>error?reject(error):resolve(new Blob([bytes],{type:'application/zip'}))));}
@@ -339,7 +342,7 @@ async function downloadOfflineImages() {
 function initMediaUI() {
  const report=async action=>{try{await action();}catch(e){$('terms-import-status').textContent=e.message;status(e.message);}};
  for(const id of ['import-terms','workspace-import-terms','create-import-terms'])$(id).onclick=openTermImport;
- $('terms-close').onclick=()=>{if(termImport?.rows.length && !confirm('Discard this import preview? Your saved sets will stay as they are.'))return;termImport=null;$('terms-import-panel').hidden=true;};
+ $('terms-close').onclick=()=>{if(termImport?.rows.length && !confirm('Discard this import preview? Your saved sets will stay as they are.'))return;termImport=null;show(termImportReturn);$(termImportReturn==='prepare-share-screen'?'workspace-import-terms':'import-terms').focus();};
  $('terms-source').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)report(()=>loadTermsFile(file));};
  $('terms-paste-parse').onclick=()=>report(async()=>{if(!termImport)return;termImport.table=TermImports.table($('terms-paste').value);configureTermMapping(termImport.table);mapTermRows();await matchImportImages();});
  $('terms-map-apply').onclick=()=>report(async()=>{mapTermRows();await matchImportImages();});

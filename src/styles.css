@@ -375,3 +375,29 @@ details > summary { cursor: pointer; }
 .transfer-components legend { font-weight:700; padding:0; margin-bottom:.4rem; }
 .transfer-components .checkline { margin:0; }
 #set-export-dialog { max-width:38rem; }
+/* Teacher preparation keeps terms and recordings in the main reading order. */
+#workspace-audio-title { margin: 0; scroll-margin-top: 1rem; }
+#workspace-audio > p { margin: 0; }
+.audio-filter { display: flex; align-items: center; gap: .6rem; margin: 0; font-size: .9rem; }
+.audio-filter select { width: auto; }
+.audio-list { border-top: 1px solid var(--line); }
+.workspace-sections { position: sticky; top: 0; z-index: 2; display: flex; gap: 1.5rem; padding: .8rem 0; background: var(--panel); border-bottom: 1px solid var(--line); }
+.workspace-sections a { padding: .3rem 0; font-weight: 600; }
+#workspace-words-title, #workspace-audio-title, #teacher-publishing-title, .audio-term, .generated-word { scroll-margin-top: 5rem; }
+.audio-term { border-bottom: 1px solid var(--line); padding: .7rem 0; scroll-margin-top: 1rem; }
+.audio-term-line { display: grid; grid-template-columns: minmax(0,1fr) minmax(7rem,auto) auto auto; align-items: center; gap: .75rem; }
+.audio-term-line strong { overflow-wrap: anywhere; }
+.audio-term-line button { margin: 0; min-height: 44px; }
+.audio-term-status { color: var(--muted); font-size: .9rem; }
+.audio-term-editor > summary { display: none; }
+.audio-term-editor[open] { margin-top: 1rem; padding: 1rem; background: var(--bg); border-radius: 10px; }
+.audio-term-picture { margin-top: 1rem; }
+#workspace-vocabulary > summary { font-weight: 650; }
+#workspace-audio-filter:focus-visible, .audio-term button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media(max-width:560px) {
+ .audio-term-line { grid-template-columns: minmax(0,1fr) auto auto; gap: .5rem; }
+ .audio-term-status { grid-column: 1; grid-row: 2; }
+ .audio-term-line button { grid-row: 1 / span 2; }
+ .audio-term-line .audio-edit { grid-column: 3; }
+ .audio-term-line button:not(.audio-edit) { grid-column: 2; }
+}

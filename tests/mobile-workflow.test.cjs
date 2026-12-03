@@ -57,14 +57,14 @@ test('tests keep their fixed question counts and do not use practice stages',()=
 
 function cards() {
  const nodes=new Map(), calls=[];
- function element(tag='div') {return {tag,children:[],dataset:{},hidden:false,open:false,disabled:false,textContent:'',parentElement:null,
+ function element(tag='div') {return {tag,tagName:tag.toUpperCase(),children:[],dataset:{},hidden:false,open:false,disabled:false,textContent:'',parentElement:null,
   append(...items){for(const item of items){if(item.parentElement)item.parentElement.children=item.parentElement.children.filter(x=>x!==item);this.children.push(item);item.parentElement=this;}},
-  replaceChildren(){this.children=[];},setAttribute(name,value){this[name]=value;},focus(){calls.push('focus');context.document.activeElement=this;},scrollIntoView(){calls.push('scroll');},
+  contains(node){return this===node || this.children.some(child=>child.contains?.(node));},replaceChildren(){this.children=[];},setAttribute(name,value){this[name]=value;},focus(){calls.push('focus');context.document.activeElement=this;},scrollIntoView(){calls.push('scroll');},
   closest(selector){let node=this;while(node){if(selector==='.'+node.className)return node;node=node.parentElement;}return null;},
-  querySelectorAll(selector){return this.children.flatMap(child=>[...(child.tag===selector?[child]:[]),...(child.querySelectorAll?.(selector)||[])]);},
+  querySelectorAll(selector){return this.children.flatMap(child=>[...((selector.startsWith('.')?child.className?.split(' ').includes(selector.slice(1)):child.tag===selector)?[child]:[]),...(child.querySelectorAll?.(selector)||[])]);},
   querySelector(selector){return this.querySelectorAll(selector)[0] || get('body');}};}
  const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
- const row=structuredClone(records[0]), list={id:'local',packId:'pack',words:[row.word],packVersion:1,updatedAt:'one',audioStatus:{recordings:Learning.practiceAudioPrompts(row,0).map(p=>({...p,status:'ready'}))}};
+ const row=structuredClone(records[0]);row.spelling={sentence:row.vocabulary.examples[0],pronunciation:''};const list={id:'local',packId:'pack',words:[row.word],packVersion:1,updatedAt:'one',audioStatus:{recordings:Learning.practiceAudioPrompts(row,0).map(p=>({...p,status:'ready'}))}};
  const context=vm.createContext({definitionCard:(row,text)=>text,imageEditControls:()=>element(),Vocabulary:require('../src/vocabulary.js'),SharedReview:require('../src/shared-review.js'),Learning,GenerationSettings:require('../src/generation-settings.js'),URL,Blob,Uint8Array,console,$:get,
   document:{body:{dataset:{entry:'teacher'}},createElement:element,createTextNode:text=>({...element('text'),textContent:text})},
   location:{origin:'https://site.test'},entryPage:'teacher',dictationRequest:0,
@@ -75,14 +75,14 @@ function cards() {
  });
  vm.runInContext(fs.readFileSync('src/teacher.js','utf8'),context);
  context.list=list;context.rows=[row];
- vm.runInContext("renderSharing=()=>{};service=recordedService;ai.token='teacher';ai.role='teacher';sharing={list,records:rows};teacherStatus=()=>{};renderWorkspaceVocabulary()",context);
+ vm.runInContext("renderSharing=()=>{};service=recordedService;ai.token='teacher';ai.role='teacher';ai.teacher={id:'fixture'};sharing={list,records:rows};teacherStatus=()=>{};renderWorkspaceVocabulary();renderWorkspaceAudio()",context);
  return {context,get,calls,list,run:code=>vm.runInContext(code,context)};
 }
 
 test('generated rows show sentences, play prepared audio, and edit the requested word in place',async()=>{
  const h=cards(),card=h.get('workspace-generated-list').children[0],body=card.children[1];
- assert.equal(card.open,true);assert.equal(body.children[0].textContent,records[0].vocabulary.definition);
- const clip=body.children.find(x=>x.className==='generated-clip');
+ assert.equal(card.open,false);assert.equal(body.children[0].textContent,records[0].vocabulary.definition);
+ const clip=body.children.find(x=>x.className==='generated-extra-audio').children[1];
  assert.equal(clip.children[1].textContent,'Listen');await clip.children[1].onclick();
  assert(h.calls.some(x=>typeof x==='string'&&x.startsWith('/teacher/sets/pack/audio/')));assert(h.calls.includes('play'));
  await card.children[0].children.find(node=>node.textContent==='Edit').onclick();
@@ -186,13 +186,23 @@ test('word cards offer direct approval and keep extra recordings collapsed',()=>
  assert(card.children[0].children.some(node=>node.textContent==='Edit'));
  const extras=card.children[1].children.find(node=>node.className==='generated-extra-audio');
  assert(extras);assert.equal(extras.open,false);
- assert.equal(card.children[1].children.filter(node=>node.className==='generated-clip').length,1);
+ assert.equal(card.children[1].children.filter(node=>node.className==='generated-clip').length,0);
+});
+
+test('missing spelling sentence links open the direct audio editor rather than vocabulary',async()=>{
+ const h=cards();delete h.context.rows[0].spelling;
+ h.run("$('shared-mode').value='spelling';renderWorkspaceAudio();renderSharingBlockers(SharedReview.sharingContent(rows,'spelling'),'spelling')");
+ const group=h.get('ai-publish-blockers').children.find(node=>node.children[0].textContent==='Needs spelling sentence:');
+ const link=group.children.find(node=>node.tag==='a');
+ assert.equal(link.href,'#workspace-audio-word-0');await link.onclick();
+ const editor=h.get('workspace-audio-list').children[0].children[1];
+ assert.equal(editor.open,true);assert.equal(h.context.document.activeElement,editor.querySelector('textarea'));
 });
 
 test('audio refresh preserves collapsed rows and never rebuilds an active editor',()=>{
  const h=cards(),host=h.get('workspace-generated-list'),card=host.children[0];card.open=false;
- h.list.audioStatus.recordings[0].status='pending';h.run('renderWorkspaceVocabulary()');
- assert.equal(host.children[0].open,false);assert.equal(host.children[0].children[1].children.find(x=>x.className==='generated-clip').children[1].disabled,true);
+ h.list.audioStatus.recordings[1].status='pending';h.run('renderWorkspaceVocabulary()');
+ assert.equal(host.children[0].open,false);assert.equal(host.children[0].children[1].children.find(x=>x.className==='generated-extra-audio').children[1].children[1].disabled,true);
  const stable=host.children[0];h.context.editorInline=true;h.list.updatedAt='two';h.run('renderWorkspaceVocabulary()');
  assert.equal(host.children[0],stable);
 });
@@ -207,22 +217,27 @@ test('audio polling preserves the focused word and expanded sentence controls',(
 
 
 test('spelling pronunciation edits survive audio polling and can be discarded',()=>{
- const h=cards(),host=h.get('workspace-generated-list'),card=host.children[0];
- const controls=card.children[1].children.find(item=>item.className==='generated-word-settings').children.find(item=>item.tag==='details');
- const form=controls.children[1],sentence=form.children[0].children[0];
+ const h=cards(),host=h.get('workspace-audio-list'),card=host.children[0];
+ const form=card.children[1].children[1],sentence=form.children[0].children[0];
  sentence.value='A changed spelling sentence.';sentence.oninput();
- h.list.audioStatus.recordings[0].status='pending';h.run('renderWorkspaceVocabulary()');
+ h.list.audioStatus.recordings[0].status='pending';h.run('renderWorkspaceAudio()');
  assert.equal(host.children[0],card);assert.equal(sentence.value,'A changed spelling sentence.');
  form.children.find(item=>item.textContent==='Discard changes').onclick();
  assert.notEqual(host.children[0],card);
- assert.equal(host.children[0].children[1].children.find(x=>x.className==='generated-clip').children[1].disabled,true);
+ assert.equal(host.children[0].children[0].children[2].disabled,true);
+});
+
+test('polling keeps the audio editor focused before its first keystroke',()=>{
+ const h=cards(),host=h.get('workspace-audio-list'),card=host.children[0],input=card.querySelector('textarea');
+ input.focus();h.list.audioStatus.recordings[0].status='pending';h.run('renderWorkspaceAudio()');
+ assert.equal(host.children[0],card);assert.equal(h.context.document.activeElement,input);
 });
 
 
 test('discard resets its form even while another row has unsaved spelling changes',()=>{
- const h=cards(),host=h.get('workspace-generated-list');
- h.run("rows.push({word:'liquid',vocabulary:null});workspaceVocabularySnapshot=null;renderWorkspaceVocabulary()");
- const forms=host.children.map(card=>card.children[1].children.find(item=>item.className==='generated-word-settings').children.find(item=>item.tag==='details').children[1]);
+ const h=cards(),host=h.get('workspace-audio-list');
+ h.run("rows.push({word:'liquid',vocabulary:null});list.words.push('liquid');workspaceAudioSnapshot='';renderWorkspaceAudio()");
+ const forms=host.children.map(card=>card.children[1].children[1]);
  const first=forms[0].children[0].children[0],second=forms[1].children[0].children[0];
  const original=first.value;first.value='Unsaved first sentence.';first.oninput();second.value='Unsaved second sentence.';second.oninput();
  forms[0].children.find(item=>item.textContent==='Discard changes').onclick();

@@ -140,7 +140,7 @@ export function validatedRecord(entry, approvedOnly = false) {
   return entry;
 }
 
-export function generatedRecords(records, words, settings, regeneration) {
+export function generatedRecords(records, words, settings, regeneration, purpose) {
   const result = new Map();
   if (!Array.isArray(records) || records.length > words.length * 2) return result;
   const expected = new Set(words);
@@ -152,6 +152,11 @@ export function generatedRecords(records, words, settings, regeneration) {
     seen.add(record.word);
     const { word, ...vocabulary } = record;
     try {
+      if (purpose === 'spelling') {
+        if (!shape(record,['word','sentence']) || !safeContent(record.sentence,300)) continue;
+        try { result.set(word,{word,vocabulary:null,spelling:Spelling.validate({sentence:record.sentence,pronunciation:''},word)}); } catch {}
+        continue;
+      }
       if (regeneration?.previous && regeneration.item !== 'all') {
         const revised = mergeRegenerated(record, settings, regeneration);
         if (revised) result.set(word, revised);

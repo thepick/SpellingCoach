@@ -30,7 +30,7 @@ function harness(){
  const nodes=new Map(), stored=new Map();
  const node=()=>({value:'',checked:false,hidden:false,disabled:false,dataset:{},textContent:'',open:false,
   addEventListener(){},setAttribute(){},replaceChildren(){},append(){},focus(){this.focused=true;},select(){this.selected=true;},querySelector(){return node();},close(){this.open=false;},showModal(){this.open=true;}});
- const context=vm.createContext({spellingModel:require('../src/spelling.js'),GenerationSettings:require('../src/generation-settings.js'),SharedReview:require('../src/shared-review.js'),
+ const context=vm.createContext({Learning:require('../src/learning.js'),spellingModel:require('../src/spelling.js'),GenerationSettings:require('../src/generation-settings.js'),SharedReview:require('../src/shared-review.js'),
   URL,URLSearchParams,console,setTimeout:()=>0,clearTimeout(){},entryPage:'teacher',
   LOCAL_PREVIEW_KEY:'wordlab.local-preview',editorInline:false,isVocabularyDraft:row=>row.vocabulary && row.vocabulary.status!=='approved',
   document:{body:{dataset:{entry:'teacher'}},createElement:node},location:{origin:'https://site.test',href:'https://site.test/',hash:'',pathname:'/'},
@@ -44,7 +44,7 @@ function harness(){
   let records=[{word:'atom',vocabulary:null,spelling:{sentence:'An atom is tiny.',pronunciation:''}}];selectedList=()=>list;loadVocabulary=async()=>records;outputPack=(list,words)=>({id:'pack',version:list.packVersion,name:list.name,words});
   refreshTeacher=()=>{};watchPracticeAudio=()=>{};autosaveTeacherSet=async()=>{};save=()=>true;newListId=()=> 'ticket';
   ai={root:'https://service.test',token:'token',role:'teacher',teacher:{id:'teacher'},config:{dictationEnabled:true}};
-  canLeaveVocabularyEditor=()=>true;closeVocabularyEditor=async()=>{};renderWorkspaceVocabulary=()=>{};
+  canLeaveVocabularyEditor=()=>true;closeVocabularyEditor=async()=>{};renderWorkspaceVocabulary=()=>{};renderWorkspaceAudio=()=>{};
   initTeacherAccounts=()=>{};initTeacherViewNavigation=()=>{};initTeacher();
   $('shared-mode').value='spelling';$('shared-hints').checked=true;$('prepare-share-screen').hidden=true;`,context);
  return {nodes,stored,context,run:code=>vm.runInContext(code,context)};
