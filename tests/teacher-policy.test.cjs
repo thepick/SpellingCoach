@@ -290,6 +290,20 @@ test('active spelling jobs keep their controls available when vocabulary is alre
   ai.listId=list.id;ai.job={id:'job',purpose:'spelling',status:'paused',retryAt:Date.now()+10000};renderSetWorkspace();`);
  assert.equal(h.nodes.get('teacher-job-actions').hidden,false);
 });
+test('Generate becomes Continue when a ready vocabulary job has no running browser task',async()=>{
+ const h=harness();h.run(`sharing={list,records};$('prepare-share-screen').hidden=false;
+  ai.config.generationEnabled=true;ai.generation=4;ai.listId=list.id;
+  ai.job={id:'existing-job',status:'ready',words:[],counts:{total:23,generated:12,cached:0,failed:0,pending:11}};
+  renderSetWorkspace();`);
+ assert.equal(h.nodes.get('ai-generate').disabled,false);assert.match(h.nodes.get('ai-generate').textContent,/Continue/);
+ h.run(`let resumed='',created=0;jobAction=async action=>{resumed=action;};retrySetAudio=async()=>{};service=async()=>{created++;};`);
+ await h.nodes.get('ai-generate').onclick();assert.equal(h.run('resumed'),'resume');assert.equal(h.run('created'),0);
+});
+test('a failed final save in another set directs the teacher back to that set',()=>{
+ const h=harness();h.run(`sharing={list,records};$('prepare-share-screen').hidden=false;ai.config.generationEnabled=true;ai.generation=4;
+  state.lists.push({id:'earlier',name:'Earlier set'});ai.listId='earlier';ai.interruptedJob='job';ai.job={id:'job',status:'complete',words:[]};renderSetWorkspace();`);
+ assert.equal(h.nodes.get('ai-generate').disabled,true);assert.match(h.nodes.get('ai-generate').textContent,/Earlier set/);
+});
 
 test('switching sets during the generation read cancels before dispatch',async()=>{
  const h=harness();h.run("let release,posts=0;aiSettings=()=>({readingLevel:4});loadVocabulary=async()=>{await new Promise(resolve=>release=resolve);return records};service=async()=>{posts++;return {}};let pending=$('ai-generate').onclick()");

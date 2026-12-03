@@ -65,6 +65,8 @@ In **Create a set** or **Edit words**, expand **Upload word list** to extract a 
 
 Sentence generation saves completed drafts privately after each batch. If the provider imposes a cooldown, keep the tab open: WordLab waits for the server's retry interval and continues the same job with only unfinished words. Reopening and signing in restores that job and its saved progress. **Pause** stops automatic continuation; **Resume** continues the remaining work. Prepared recordings are reused, including an unchanged recording that finishes while another sentence batch updates the set. Student links still require an explicit update.
 
+If a request or save is interrupted, the preparation button changes to **Continue sentences and audio**. Continue reloads the existing job and saves any completed drafts before requesting unfinished words. A failed server sync is retried without changing completed wording or starting a new generation job. Cancelling removes the continuation state; an interrupted job in another set names the set that needs attention.
+
 ## Build and verify
 
 Use Node.js 24 or later.

@@ -103,6 +103,53 @@ test('generation saves each completed batch before dispatching the next one',asy
  finally {h.run('release()');await h.run('running');}
  assert.equal(h.run('list.rows[1].spelling.sentence'),'A liquid can flow.');
 });
+test('a failed request leaves a resumable job and Continue recovers without a new generation',async()=>{
+ const h=generationHarness();
+ h.run(`let steps=0,paths=[];
+  service=async path=>{paths.push(path);if(path.endsWith('/step')){steps++;if(steps===1)return {...job,words:[firstWord]};if(steps===2)throw Error('Connection interrupted');return {...job,status:'complete',words:[firstWord,secondWord]};}return {...job,words:[firstWord]};};`);
+ await assert.rejects(h.run('runJob()'),/Connection interrupted/);
+ assert.equal(h.run('list.rows[0].spelling.sentence'),'A solid holds its shape.');
+ await h.run("jobAction('resume')");assert.equal(h.run('ai.job.status'),'complete');
+ assert.equal(h.run('paths[2]'),'/jobs/same-job');
+ assert(h.run("paths.every(path=>path.startsWith('/jobs/same-job'))"));
+ assert.equal(h.run('list.rows[1].spelling.sentence'),'A liquid can flow.');
+});
+test('a failed draft save stops further provider steps and leaves Continue available',async()=>{
+ const h=generationHarness();
+ h.run(`let failSave=true,steps=0;saveVocabulary=async(target,rows,metadata)=>{if(failSave)throw Error('Draft save interrupted');target.rows=rows;Object.assign(target,metadata);};
+  service=async path=>{if(path.endsWith('/step')){steps++;return steps===1?{...job,words:[firstWord]}:{...job,status:'complete',words:[firstWord,secondWord]};}return {...job,words:[firstWord]};};`);
+ await assert.rejects(h.run('runJob()'),/Draft save interrupted/);assert.equal(h.run('steps'),1);
+ assert.equal(h.run('ai.job.status'),'ready');
+ h.run('failSave=false');await h.run("jobAction('resume')");assert.equal(h.run('ai.job.status'),'complete');
+ assert.equal(h.run('list.rows[0].spelling.sentence'),'A solid holds its shape.');
+});
+test('Continue syncs a completed batch whose browser save succeeded but server save failed',async()=>{
+ const h=generationHarness();
+ h.run(`list.remoteVersion=1;let syncs=0;
+  saveVocabulary=async(target,rows,metadata)=>{target.rows=rows;Object.assign(target,metadata);throw Error('Remote sync interrupted');};
+  autosaveTeacherSet=async target=>{syncs++;target.remoteVersion=target.packVersion;};
+  service=async()=>({...job,status:'complete',words:[firstWord,secondWord]});`);
+ await assert.rejects(h.run('runJob()'),/Remote sync interrupted/);
+ assert.equal(h.run('jobNeedsContinue()'),true);assert.equal(h.run('list.rows[0].spelling.sentence'),'A solid holds its shape.');
+ await h.run("jobAction('resume')");assert.equal(h.run('syncs'),1);assert.equal(h.run('list.packVersion'),2);
+ assert.equal(h.run('jobNeedsContinue()'),false);
+});
+test('a completed job restored after reload can recover a failed final save',async()=>{
+ const h=generationHarness();h.run(`ai.job=null;saveVocabulary=async()=>{throw Error('Final sync failed');};service=async()=>({...job,status:'complete',words:[firstWord,secondWord]});`);
+ await assert.rejects(h.run("restoreTeacherGeneration({root:ai.root,role:'teacher',id:'same-job',listId:list.id})"),/Final sync failed/);
+ assert.equal(h.run('jobNeedsContinue()'),true);
+});
+test('cancelling an interrupted job removes its Continue state',async()=>{
+ const h=generationHarness();h.run(`service=async path=>{if(path.endsWith('/cancel'))return {...job,status:'cancelled'};throw Error('Request interrupted');};`);
+ await assert.rejects(h.run('runJob()'),/Request interrupted/);assert.equal(h.run('jobNeedsContinue()'),true);
+ await h.run("jobAction('cancel')");assert.equal(h.run('ai.job.status'),'cancelled');assert.equal(h.run('jobNeedsContinue()'),false);
+});
+test('a superseded Resume response cannot restore a job after Cancel',async()=>{
+ const h=generationHarness();h.run(`let release,steps=0;
+  service=async path=>{if(path.endsWith('/cancel'))return {...job,status:'cancelled'};if(path.endsWith('/step')){steps++;return {...job,status:'complete'};}return new Promise(resolve=>release=()=>resolve(job));};let resuming=jobAction('resume');`);
+ await h.run("jobAction('cancel')");h.run('release()');await h.run('resuming');
+ assert.equal(h.run('ai.job.status'),'cancelled');assert.equal(h.run('steps'),0);
+});
 test('a provider cooldown resumes the same job automatically and keeps its completed drafts',async()=>{
  const h=generationHarness();
  h.run(`let clock=1000,wakes=[],paths=[];Date={now:()=>clock};setTimeout=callback=>{wakes.push(callback);};

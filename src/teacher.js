@@ -215,13 +215,13 @@ function renderSetWorkspace() {
  $('workspace-edit-vocabulary').disabled=workspaceSavePending() || !sharing.records;
  $('ai-generate').hidden=false;
  const missingSentences=rows.some(needsSentences);
- $('ai-generate').disabled=!!pendingGeneration || missingSentences && !ai.config.generationEnabled || !list.words.length || workspaceSavePending() || ['ready','processing'].includes(ai.job?.status) || ai.job?.status==='paused' && ai.listId!==list.id;
+ $('ai-generate').disabled=!!pendingGeneration || missingSentences && !ai.config.generationEnabled || !list.words.length || workspaceSavePending() || ['ready','processing'].includes(ai.job?.status) && !jobNeedsContinue() || (['ready','processing','paused'].includes(ai.job?.status) || jobNeedsContinue()) && ai.listId!==list.id;
  $('teacher-draft-intro').hidden=true;
  $('teacher-selection').hidden=true;
  $('ai-publish-review').hidden=true;
  $('ai-review-saved').hidden=true;
  const ownJob=ai.listId===list.id;
- const settled=ai.job?.status==='complete' && !ai.job.failedWords?.length;
+ const settled=ai.job?.status==='complete' && !ai.job.failedWords?.length && !jobNeedsContinue();
  $('ai-progress').hidden=!ownJob || allApproved || settled;
  $('teacher-job-actions').hidden=!ownJob || !ai.job || allApproved && ai.job.purpose!=='spelling' || settled;
  const jobActionsHost=ownJob && ai.job?.purpose==='spelling'?$('workspace-audio-job-actions'):$('teacher-job');
@@ -234,8 +234,8 @@ function renderSetWorkspace() {
  const ownSpellingJob=ownJob && ai.job?.purpose==='spelling';
  const activeJob=['ready','processing','paused'].includes(ai.job?.status);
  $('workspace-prepare-spelling').hidden=!sentenceGaps && !(ownSpellingJob && activeJob);
- $('workspace-prepare-spelling').textContent=ownSpellingJob && ai.job?.status==='paused' ? 'Continue preparing sentences' : 'Prepare missing sentences and audio';
- $('workspace-prepare-spelling').disabled=!sharing.records || workspaceSavePending() || !!pendingGeneration || activeJob && !(ownSpellingJob && ai.job.status==='paused');
+ $('workspace-prepare-spelling').textContent=ownSpellingJob && (ai.job?.status==='paused' || jobNeedsContinue()) ? 'Continue preparing sentences' : 'Prepare missing sentences and audio';
+ $('workspace-prepare-spelling').disabled=!sharing.records || workspaceSavePending() || !!pendingGeneration || activeJob && !(ownSpellingJob && (ai.job.status==='paused' || jobNeedsContinue()));
  $('workspace-retry-audio').hidden=!!audio?.pending || !audioRows.some(row=>row.label==='Failed' || row.label==='Needs recording');
  $('workspace-retry-audio').disabled=workspaceSavePending() || !!pendingGeneration;
  $('workspace-audio-progress').textContent=ownSpellingJob && activeJob ? $('ai-progress').textContent :
@@ -244,11 +244,12 @@ function renderSetWorkspace() {
  $('workspace-save-retry').hidden=!workspaceEdit?.error;
  if(workspaceEdit?.error)$('workspace-words-editor').open=true;
  $('workspace-refresh-link').hidden=sharing.linkLookup!=='error';
- $('ai-generate').textContent=ai.listId===list.id && ai.job?.status==='paused' ? 'Continue sentences and audio' : 'Generate sentences and audio';
+ $('ai-generate').textContent=jobNeedsContinue() && ai.listId!==list.id ? 'Finish preparation in '+(state.lists.find(row=>row.id===ai.listId)?.name || 'the other set') :
+  ai.listId===list.id && (ai.job?.status==='paused' || jobNeedsContinue()) ? 'Continue sentences and audio' : 'Generate sentences and audio';
  $('teacher-retry-audio').hidden=!Array.isArray(list.archiveAudio) || !audio || audio.pending || audio.ready>=audio.total;
  $('ai-prepare-audio').hidden=true;
  $('ai-retry-words').hidden=true;
- $('ai-resume').hidden=!(ownSpellingJob && ai.config.generationEnabled && ai.job?.status==='paused' && !jobCanContinue(ai.job));
+ $('ai-resume').hidden=!(ownSpellingJob && ai.config.generationEnabled && (jobNeedsContinue() || ai.job?.status==='paused' && !jobCanContinue(ai.job)));
  $('ai-share-audio').hidden=!ai.audioStatus || ai.audioStatus.ready===ai.audioStatus.total;
  renderWorkspaceVocabulary();
  renderWorkspaceAudio();
@@ -326,11 +327,11 @@ let spellingDraftOwner = null;
 function hasSpellingDrafts(list){return !!list && spellingDrafts.size>0 && spellingDraftOwner===state && [...spellingDrafts.keys()].some(key=>JSON.parse(key)[0]===list.id);}
 async function prepareSpellingSentences() {
  const list=selectedList(),owner=state,token=ai.token;
- if(!list || workspaceSavePending() || pendingGeneration || ['ready','processing'].includes(ai.job?.status))return;
+ if(!list || workspaceSavePending() || pendingGeneration || ['ready','processing'].includes(ai.job?.status) && !jobNeedsContinue())return;
  const request={list};pendingGeneration=request;
  try {
  renderSetWorkspace();
- if(ai.job?.status==='paused') {
+ if(ai.job?.status==='paused' || jobNeedsContinue()) {
   if(ai.listId!==list.id || ai.job.purpose!=='spelling')throw Error('Finish the active vocabulary job before preparing spelling sentences.');
   await jobAction('resume');return;
  }
@@ -780,7 +781,7 @@ async function restoreTeacherGeneration(reference) {
  if (ai.token !== token || state !== owner) return;
  ai.listId = reference.listId; ai.autoApply = role === 'teacher'; ai.recoveringJob = true; applyJob(job);
  if (jobCanContinue(job)) runJob().catch(error=>{if(ai.token===token)teacherStatus(error.message);});
- else if (role === 'teacher') await applyTeacherDrafts();
+ else if (role === 'teacher') await runJob();
 }
 
 function renderPrivateAudio() {
@@ -874,7 +875,11 @@ async function applyTeacherDrafts() {
   {...row,vocabulary:completeSentenceDraft(row,lookup.get(wordKey(row.word))),
    ...(row.vocabulary?.contentType==='definition'?{promptType:'sentence'}:{})} : row);
  for(const [index,row] of records.entries())if(!row.spelling && Vocabulary.spelling.suggestion(row))records[index]={...row,spelling:Vocabulary.spelling.validate({sentence:Vocabulary.spelling.suggestion(row),pronunciation:''},row.word)};
- if (JSON.stringify(records) === JSON.stringify(previous)) { ai.reviewDrafts = job.words.length; refreshTeacher(); return; }
+ if (JSON.stringify(records) === JSON.stringify(previous)) {
+  if(list.remoteVersion!==undefined && list.packVersion>list.remoteVersion)await autosaveTeacherSet(list);
+  if(ai.token!==token || ai.job!==job)return;
+  ai.reviewDrafts = job.words.length; refreshTeacher(); return;
+ }
  await saveVocabulary(list,records,{packVersion:(list.packVersion || 0)+1});
  if (ai.token !== token || ai.job !== job) return;
  ai.reviewDrafts = job.words.length;
@@ -1071,11 +1076,11 @@ function refreshTeacher() {
  $('teacher-selection').textContent = !list ? 'Create a set to draft vocabulary.' : !selected
   ? 'Add words to the set to draft vocabulary.' : selected + (selected === 1 ? ' word in ' : ' words in ') + list.name + '. Drafts save automatically; review them before sharing.';
  const active = ai.job && ['ready', 'processing', 'paused'].includes(ai.job.status);
- const waiting=ai.job?.status==='paused' && jobCanContinue(ai.job);
- $('ai-generate').disabled = !!pendingGeneration || !canDraft || !selected || active;
+ const interrupted=jobNeedsContinue(),waiting=ai.job?.status==='paused' && jobCanContinue(ai.job) && !interrupted;
+ $('ai-generate').disabled = !!pendingGeneration || !canDraft || !selected || active && !interrupted || (active || interrupted) && ai.listId!==list?.id;
  $('teacher-job-actions').hidden = !ai.job;
- $('ai-pause').hidden = !active || ai.job?.status === 'paused' && !waiting;
- $('ai-resume').hidden = !canDraft || ai.job?.status !== 'paused' || waiting;
+ $('ai-pause').hidden = !active || interrupted || ai.job?.status === 'paused' && !waiting;
+ $('ai-resume').hidden = !canDraft || ai.job?.status !== 'paused' && !interrupted || waiting;
  $('ai-cancel').hidden = !active;
  $('ai-apply').hidden = teacher || !ai.job?.words.length || ai.reviewDrafts === ai.job.words.length;
  $('ai-retry-words').hidden = !canDraft || active || !ai.job?.failedWords.length;
@@ -1085,10 +1090,10 @@ function refreshTeacher() {
  $('ai-stop').textContent = ai.config.generationEnabled ? 'Pause AI drafting' : 'Resume AI drafting';
  if (ai.job) {
   const {counts, status: current, message, retryAt, failedWords, manualPause} = ai.job;
-  const waiting=current==='paused' && retryAt && !manualPause;
+  const waiting=current==='paused' && retryAt && !manualPause && !interrupted;
   $('ai-progress').textContent = counts.cached + counts.generated + ' of ' + counts.total + ' ready · ' +
-   counts.cached + ' cached · ' + counts.generated + ' generated · ' + counts.failed + ' failed · ' + (waiting?'waiting to continue':current) +
-   (message ? ' · ' + message : '') + (waiting?' Completed words are saved. Continues automatically at '+new Date(retryAt).toLocaleTimeString()+'.':
+   counts.cached + ' cached · ' + counts.generated + ' generated · ' + counts.failed + ' failed · ' + (interrupted?'stopped':waiting?'waiting to continue':current) +
+   (message ? ' · ' + message : '') + (interrupted?' Completed words are saved. Choose Continue sentences and audio to finish.':waiting?' Completed words are saved. Continues automatically at '+new Date(retryAt).toLocaleTimeString()+'.':
     retryAt && retryAt > Date.now() ? ' Retry after ' + new Date(retryAt).toLocaleTimeString() + '.' : '') +
    (failedWords?.length ? ' Failed: ' + failedWords.join(', ') + '.' : '');
  } else $('ai-progress').textContent = '';
@@ -1096,7 +1101,8 @@ function refreshTeacher() {
 }
 
 function applyJob(job) {
- if (ai.job?.id !== job.id) ai.reviewDrafts = 0;
+ if (ai.job?.id !== job.id) {ai.reviewDrafts = 0;delete ai.interruptedJob;}
+ if(job.status==='cancelled')delete ai.interruptedJob;
  ai.job = job;
  saveJob();
  refreshTeacher();
@@ -1105,9 +1111,15 @@ function applyJob(job) {
 function jobCanContinue(job) {
  return ['ready','processing'].includes(job?.status) || job?.status==='paused' && Number.isFinite(job.retryAt) && job.retryAt>0 && !job.manualPause;
 }
+function jobNeedsContinue() {
+ return !!ai.job && (jobCanContinue(ai.job) || ai.interruptedJob===ai.job.id) && (!Number.isFinite(ai.runningGeneration) || ai.runningGeneration!==ai.generation);
+}
 async function runJob() {
  const version = ++ai.generation, id = ai.job.id, token = ai.token, root = ai.root, owner=state;
  const current=()=>version===ai.generation && ai.token===token && ai.root===root && state===owner && ai.job?.id===id;
+ ai.runningGeneration=version;delete ai.interruptedJob;
+ try {
+ refreshTeacher();
  while (current() && jobCanContinue(ai.job)) {
   if(ai.role==='teacher' && ai.autoApply)await applyTeacherDrafts();
   if(!current())return;
@@ -1125,6 +1137,12 @@ async function runJob() {
   applyJob(job);
  }
  if (current() && ai.role === 'teacher' && ai.autoApply) await applyTeacherDrafts();
+ } catch(error) {
+  if(current())ai.interruptedJob=id;
+  throw error;
+ } finally {
+  if(ai.runningGeneration===version){delete ai.runningGeneration;refreshTeacher();}
+ }
 }
 
 const teacherAction = task => async event => {
@@ -1137,10 +1155,10 @@ async function jobAction(action) {
  const {root,token} = ai;
  const id = ai.job?.id;
  if (!id) return;
- ++ai.generation;
- if (action === 'resume' && ai.job.status !== 'paused') { await runJob(); return; }
- const job = await service('/jobs/' + encodeURIComponent(id) + '/' + action, {root,token,method: 'POST'});
- if (ai.token !== token) return;
+ const generation=++ai.generation,owner=state;
+ const readFirst=action==='resume' && ai.job.status!=='paused';
+ const job = await service('/jobs/' + encodeURIComponent(id) + (readFirst?'':'/'+action), {root,token,method:readFirst?'GET':'POST'});
+ if (ai.token !== token || ai.root!==root || state!==owner || ai.generation!==generation || ai.job?.id!==id) return;
  applyJob(job);
  if (action === 'resume') await runJob();
 }
@@ -1607,13 +1625,13 @@ function initTeacher() {
   finally {if(pendingGeneration===request)pendingGeneration=null;if(state===owner && ai.token===token)renderSetWorkspace();}
  });
  $('ai-generate').onclick = teacherAction(async () => {
-  if(pendingGeneration || ['ready','processing'].includes(ai.job?.status))return;
+  if(pendingGeneration || ['ready','processing'].includes(ai.job?.status) && !jobNeedsContinue())return;
   if(workspaceSavePending())throw Error('Finish saving valid words before generating vocabulary.');
   const {root,token} = ai, owner = state;
   const list = selectedList();
   if(!list)return;
   if (!canLeaveVocabularyEditor()) return;
-  if(ai.job?.status==='paused') {
+  if(ai.job?.status==='paused' || jobNeedsContinue()) {
    if(ai.listId!==list.id)return;
    const request={list};pendingGeneration=request;
    try {
