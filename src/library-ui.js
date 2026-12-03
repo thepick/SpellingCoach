@@ -128,11 +128,12 @@ async function selectLibrarySet(localId){
 }
 function initLibraryUI(){
  if(entryPage==='student')return;
- window.addEventListener('focus',()=>{if(document.visibilityState!=='hidden' && !libraryRuntime.proposal && !libraryRuntime.busy)void loadTeacherLibrary();});
+ window.addEventListener('focus',()=>{if(document.visibilityState!=='hidden' && !libraryRuntime.proposal && !libraryRuntime.busy && !libraryRuntime.deleting)void loadTeacherLibrary();});
  $('library-search').oninput=()=>{libraryRuntime.query=$('library-search').value;libraryRuntime.checkedLocalIds.clear();renderLibrary();};
  $('library-new-folder').onclick=()=>openLibraryFolder();
  $('library-reload').onclick=()=>void loadTeacherLibrary();
  $('library-move-selected').onclick=()=>openLibraryMove({type:'sets',localIds:[...libraryRuntime.checkedLocalIds]});
+ $('library-delete-selected').onclick=()=>deleteLibrarySelection();
  $('library-retry').onclick=()=>retryLibraryChange();
  $('library-dismiss').onclick=()=>{libraryRuntime.proposal=null;libraryMessage('Unfinished folder change dismissed.');renderLibrary();};
  $('library-folder-cancel').onclick=()=>$('library-folder-dialog').close();
@@ -182,15 +183,19 @@ function libraryViewRows(){
 function libraryNode(tag,text,className){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;}
 function libraryButton(text,action,disabled=false){const button=libraryNode('button',text,'ghost small');button.type='button';button.onclick=action;button.disabled=disabled;return button;}
 function navigateLibrary(folderId=null,view='folder'){
+ if(libraryRuntime.deleting)return;
  libraryRuntime.folderId=folderId;libraryRuntime.view=view;libraryRuntime.query='';libraryRuntime.checkedLocalIds.clear();$('library-search').value='';renderLibrary();
 }
 function renderLibrary(){
  const region=$('library-browser');if(!region)return;region.hidden=!libraryEnabled();if(region.hidden)return;
  const runtime=libraryRuntime,snapshot=state.library.snapshot;
- const mutable=!runtime.busy && !runtime.proposal && (libraryStandalone() || runtime.ready && state.library.authority==='server');
+ const mutable=!runtime.busy && !runtime.deleting && !runtime.proposal && (libraryStandalone() || runtime.ready && state.library.authority==='server');
  $('library-new-folder').disabled=!mutable;$('library-move-selected').disabled=!mutable || !runtime.checkedLocalIds.size;
+ $('library-delete-selected').disabled=!mutable || !runtime.checkedLocalIds.size;
+ $('library-delete-selected').textContent='Delete selected'+(runtime.checkedLocalIds.size?' ('+runtime.checkedLocalIds.size+')':'');
+ $('library-search').disabled=!!runtime.deleting;
  $('library-move-selected').textContent='Move selected'+(runtime.checkedLocalIds.size?' ('+runtime.checkedLocalIds.size+')':'');
- $('library-reload').hidden=libraryStandalone();$('library-reload').disabled=!!runtime.busy;
+ $('library-reload').hidden=libraryStandalone();$('library-reload').disabled=!!runtime.busy || !!runtime.deleting;
  $('library-retry').hidden=!runtime.proposal;$('library-retry').disabled=!!runtime.busy;$('library-dismiss').hidden=!runtime.proposal;
  $('library-save-restored').hidden=state.library.authority!=='restored' || libraryStandalone();$('library-save-restored').disabled=!!runtime.busy;
  $('library-use-server').hidden=state.library.authority!=='restored' || libraryStandalone();
@@ -210,7 +215,7 @@ function renderLibrary(){
   row.append(summary);host.append(row);
  }
  for(const list of rows.lists){
-  const row=libraryNode('li',undefined,'library-row'),checkbox=libraryNode('input');checkbox.type='checkbox';checkbox.id='library-check-'+list.id;checkbox.checked=runtime.checkedLocalIds.has(list.id);checkbox.setAttribute('aria-label','Select set '+libraryLabel(list));checkbox.onchange=()=>{checkbox.checked?runtime.checkedLocalIds.add(list.id):runtime.checkedLocalIds.delete(list.id);renderLibrary();$('library-check-'+list.id)?.focus();};
+  const row=libraryNode('li',undefined,'library-row'),checkbox=libraryNode('input');checkbox.type='checkbox';checkbox.id='library-check-'+list.id;checkbox.checked=runtime.checkedLocalIds.has(list.id);checkbox.disabled=!!runtime.deleting;checkbox.setAttribute('aria-label','Select set '+libraryLabel(list));checkbox.onchange=()=>{checkbox.checked?runtime.checkedLocalIds.add(list.id):runtime.checkedLocalIds.delete(list.id);renderLibrary();$('library-check-'+list.id)?.focus();};
   const button=libraryButton(list.name,async()=>{if(await selectLibrarySet(list.id)){runtime.folderId=Library.folderOf(snapshot,librarySetId(list)) || null;runtime.view='folder';runtime.query='';$('library-search').value='';renderLibrary();}});button.className='library-item-name ghost';
   row.append(checkbox,button);if(runtime.query || runtime.view==='all')row.append(libraryNode('span',libraryLabel(list),'hint library-path'));if(list.id===listId)row.append(libraryNode('span','Open set','hint'));
   row.append(libraryButton('Move',()=>openLibraryMove({type:'sets',localIds:[list.id]}),!mutable));host.append(row);
@@ -292,4 +297,25 @@ async function retryLibraryChange(){
  }
  const saved=await saveTeacherLibrary(proposal.operation);if(!libraryActive(scope))return false;
  if(saved){scope.runtime.checkedLocalIds.clear();renderLibrary();}return saved;
+}
+
+async function deleteLibrarySelection(){
+ const scope=libraryScope(),runtime=scope.runtime;
+ if(!libraryEnabled() || runtime.busy || runtime.deleting || runtime.proposal || !libraryStandalone() && (!runtime.ready || state.library.authority!=='server' || navigator.onLine===false)){libraryMessage('Reload folders or finish the pending organization change before deleting sets.');return false;}
+ const lists=state.lists.filter(list=>runtime.checkedLocalIds.has(list.id));if(!lists.length)return false;
+ runtime.deleting=true;let deleted=0;renderLibrary();
+ try{
+  if(!await leaveTeacherSetWorkspace() || !libraryActive(scope))return false;
+  const ending=libraryStandalone()?'This deletes their words and learning progress on this device.':'This deletes their private saved copies, stops pending recordings, and clears their learning progress on this device. Published student links remain available.';
+  if(!confirm('Delete '+lists.length+' selected set'+(lists.length===1?'':'s')+'?\n\n'+lists.map(list=>'• '+libraryLabel(list)).join('\n')+'\n\n'+ending))return false;
+  for(const list of lists){
+   if(!libraryActive(scope))return false;
+   libraryMessage('Deleting sets… '+deleted+' of '+lists.length+' deleted.');renderLibrary();
+   if(!await deleteTeacherSet(list) || !libraryActive(scope))return false;
+   deleted++;runtime.checkedLocalIds.delete(list.id);
+   if(!removeLocalSet(list))throw Error('Browser storage could not save deletion cleanup. Reload before continuing; server deletions remain applied.');
+  }
+  libraryMessage(deleted+' selected set'+(deleted===1?'':'s')+' deleted.');return true;
+ }catch(error){if(libraryActive(scope))libraryMessage(deleted+' of '+lists.length+' sets deleted. Remaining sets are still selected. '+error.message);return false;}
+ finally{runtime.deleting=false;if(libraryActive(scope)){renderSetup();renderLibrary();$('library-search').focus();}}
 }

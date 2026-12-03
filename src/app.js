@@ -311,14 +311,21 @@ $('split-list').onclick=async()=>{
   if(state===owner && ai.token===token)await placeCreatedSets(saved,destination);
  }catch(error){editorStatus(error.message);}
 };
+function removeLocalSet(list){
+ if(state.library){delete state.library.snapshot.placements[librarySetId(list)];state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>p.localId!==list.id);}
+ state.lists=state.lists.filter(row=>row.id!==list.id);delete state.settings.selected[list.id];clearListLearningData(state,list.id);
+ if(listId===list.id)listId=state.lists[0]?.id || '';
+ if(typeof libraryRuntime!=='undefined')libraryRuntime.checkedLocalIds.delete(list.id);
+ const saved=save();if(saved){clearParkedActivity(list.id);removeVocabulary(list);}return saved;
+}
 $('delete-list').onclick=async()=>{
+ if(typeof libraryRuntime!=='undefined' && libraryRuntime.deleting)return;
  const l=selectedList(),owner=state;if(!l)return;
  const message=ai.role==='teacher'&&ai.token?'Delete private saved set “'+l.name+'” and stop pending recordings? Published student links remain available.':'Delete “'+l.name+'” and its words?';
  if(!confirm(message))return;
  try{
   if(!await deleteTeacherSet(l)||state!==owner)return;
-  if(state.library){delete state.library.snapshot.placements[librarySetId(l)];state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>p.localId!==l.id);}
-  state.lists=state.lists.filter(x=>x.id!==l.id);delete state.settings.selected[l.id];clearListLearningData(state,l.id);clearParkedActivity(l.id);removeVocabulary(l);listId=state.lists[0]?.id||'';save();renderSetup();status('List deleted.');
+  const cached=removeLocalSet(l);renderSetup();status(cached?'List deleted.':'Deletion cleanup could not be saved in this browser. Reload before continuing.');
  }catch(error){if(state===owner)status('Could not delete the saved set. '+error.message);}
 };
 $('reset-progress').onclick=()=>{const l=selectedList();if(!l)return;const message='Reset learning progress for “'+l.name+'”? This clears its review statistics and past practice summaries. The word list, definitions, selection, and settings will stay.';if(!confirm(message))return;clearListLearningData(state,l.id);clearParkedActivity(l.id);save();status('Learning progress and practice summaries reset for “'+l.name+'”.');};

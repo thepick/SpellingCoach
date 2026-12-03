@@ -467,7 +467,7 @@ details > summary { cursor: pointer; }
 <section id="resume-screen" class="screen resume panel" hidden><h1>Continue your session?</h1><p class="subhead">An unfinished session is saved in this browser.</p><div class="actions"><button id="resume-button">Resume session</button><button id="end-saved-button" class="secondary">End session</button></div></section>
 <section id="setup-screen" class="screen panel" hidden><div class="row between setup-heading"><div><h1 id="setup-title" tabindex="-1">Spelling &amp; vocabulary</h1><p id="setup-intro" class="subhead">Create a list to get started. Give it a name and add one word or phrase per line.</p></div><div class="actions"><button id="open-tools" class="secondary">Tools</button><button id="teacher-workspace-logout" type="button" class="ghost" hidden>Sign out</button></div></div><div id="setup-status" class="status" role="status" aria-live="polite"></div>
 <section id="library-browser" class="library-browser" aria-label="My sets and folders" hidden>
- <div class="row between"><h2>My sets</h2><div class="actions"><button id="library-new-folder" type="button" class="secondary small">New folder</button><button id="library-move-selected" type="button" class="secondary small" disabled>Move selected</button><button id="library-reload" type="button" class="ghost small">Reload folders</button></div></div>
+ <div class="row between"><h2>My sets</h2><div class="actions"><button id="library-new-folder" type="button" class="secondary small">New folder</button><button id="library-move-selected" type="button" class="secondary small" disabled>Move selected</button><button id="library-delete-selected" type="button" class="danger small" disabled>Delete selected</button><button id="library-reload" type="button" class="ghost small">Reload folders</button></div></div>
  <div class="library-layout"><nav id="library-navigation" aria-label="Library views"></nav><div class="library-content">
  <nav id="library-breadcrumbs" class="library-breadcrumbs" aria-label="Folder path"></nav>
  <label class="sr" for="library-search">Search all sets and folders</label><input id="library-search" type="search" placeholder="Search sets and folders" autocomplete="off">
@@ -552,7 +552,7 @@ details > summary { cursor: pointer; }
    <div><label for="speech-rate">Local playback speed <span id="rate-label">0.85</span></label><input id="speech-rate" aria-describedby="device-rate-help" type="range" min="0.5" max="1.2" step="0.05"><div id="device-rate-help" class="hint">Changes device speech and recordings saved on this device, including local Paul clips. Use Listen slowly for shared recordings.</div></div>
   </div><div class="actions"><button id="preview-voice" class="ghost small">Preview device voice</button></div></div><div class="actions"><a id="offline-download" href="WordLab%20v0.2.0.html" download>Download offline app</a></div>
  </details>
- <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build 6efd7caf4883</span></div><button id="done-tools">Close</button></div>
+ <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build 342b19effdbc</span></div><button id="done-tools">Close</button></div>
 </div></dialog><dialog id="create-list-dialog" class="tools-dialog create-list-dialog" aria-labelledby="create-list-title"><form id="create-list-form" class="tools-panel create-list-form"><div class="tools-heading"><h1 id="create-list-title">Create a word list</h1><p id="create-list-intro" class="subhead">Give your list a name, then add or import the words to practice.</p></div><div class="stack"><div><p id="create-list-folder" class="hint" hidden></p><label for="create-list-name">Name</label><input id="create-list-name" type="text" maxlength="80" autocomplete="off" placeholder="For example, Week 3 spelling" required autofocus></div><div id="create-list-grade-field"><label for="create-list-grade">Grade preset for this new set</label><select id="create-list-grade"><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5" selected>Grade 5</option><option value="6">Grade 6</option><option value="7">Grade 7</option><option value="8">Grade 8</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select><p class="hint">Copies your grade defaults into this set. You can adjust them in Prepare &amp; share.</p></div><div><label for="create-list-words">Words or phrases</label><textarea id="create-list-words" spellcheck="false" placeholder="because&#10;different&#10;important" aria-describedby="create-list-help" required></textarea><div id="create-list-help" class="hint">Enter up to 200 words or phrases, one per line. Repeated words are removed.</div></div></div><details id="word-list-upload" hidden>
  <summary>Upload word list</summary>
  <div class="stack">
@@ -5082,11 +5082,12 @@ async function selectLibrarySet(localId){
 }
 function initLibraryUI(){
  if(entryPage==='student')return;
- window.addEventListener('focus',()=>{if(document.visibilityState!=='hidden' && !libraryRuntime.proposal && !libraryRuntime.busy)void loadTeacherLibrary();});
+ window.addEventListener('focus',()=>{if(document.visibilityState!=='hidden' && !libraryRuntime.proposal && !libraryRuntime.busy && !libraryRuntime.deleting)void loadTeacherLibrary();});
  $('library-search').oninput=()=>{libraryRuntime.query=$('library-search').value;libraryRuntime.checkedLocalIds.clear();renderLibrary();};
  $('library-new-folder').onclick=()=>openLibraryFolder();
  $('library-reload').onclick=()=>void loadTeacherLibrary();
  $('library-move-selected').onclick=()=>openLibraryMove({type:'sets',localIds:[...libraryRuntime.checkedLocalIds]});
+ $('library-delete-selected').onclick=()=>deleteLibrarySelection();
  $('library-retry').onclick=()=>retryLibraryChange();
  $('library-dismiss').onclick=()=>{libraryRuntime.proposal=null;libraryMessage('Unfinished folder change dismissed.');renderLibrary();};
  $('library-folder-cancel').onclick=()=>$('library-folder-dialog').close();
@@ -5136,15 +5137,19 @@ function libraryViewRows(){
 function libraryNode(tag,text,className){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;}
 function libraryButton(text,action,disabled=false){const button=libraryNode('button',text,'ghost small');button.type='button';button.onclick=action;button.disabled=disabled;return button;}
 function navigateLibrary(folderId=null,view='folder'){
+ if(libraryRuntime.deleting)return;
  libraryRuntime.folderId=folderId;libraryRuntime.view=view;libraryRuntime.query='';libraryRuntime.checkedLocalIds.clear();$('library-search').value='';renderLibrary();
 }
 function renderLibrary(){
  const region=$('library-browser');if(!region)return;region.hidden=!libraryEnabled();if(region.hidden)return;
  const runtime=libraryRuntime,snapshot=state.library.snapshot;
- const mutable=!runtime.busy && !runtime.proposal && (libraryStandalone() || runtime.ready && state.library.authority==='server');
+ const mutable=!runtime.busy && !runtime.deleting && !runtime.proposal && (libraryStandalone() || runtime.ready && state.library.authority==='server');
  $('library-new-folder').disabled=!mutable;$('library-move-selected').disabled=!mutable || !runtime.checkedLocalIds.size;
+ $('library-delete-selected').disabled=!mutable || !runtime.checkedLocalIds.size;
+ $('library-delete-selected').textContent='Delete selected'+(runtime.checkedLocalIds.size?' ('+runtime.checkedLocalIds.size+')':'');
+ $('library-search').disabled=!!runtime.deleting;
  $('library-move-selected').textContent='Move selected'+(runtime.checkedLocalIds.size?' ('+runtime.checkedLocalIds.size+')':'');
- $('library-reload').hidden=libraryStandalone();$('library-reload').disabled=!!runtime.busy;
+ $('library-reload').hidden=libraryStandalone();$('library-reload').disabled=!!runtime.busy || !!runtime.deleting;
  $('library-retry').hidden=!runtime.proposal;$('library-retry').disabled=!!runtime.busy;$('library-dismiss').hidden=!runtime.proposal;
  $('library-save-restored').hidden=state.library.authority!=='restored' || libraryStandalone();$('library-save-restored').disabled=!!runtime.busy;
  $('library-use-server').hidden=state.library.authority!=='restored' || libraryStandalone();
@@ -5164,7 +5169,7 @@ function renderLibrary(){
   row.append(summary);host.append(row);
  }
  for(const list of rows.lists){
-  const row=libraryNode('li',undefined,'library-row'),checkbox=libraryNode('input');checkbox.type='checkbox';checkbox.id='library-check-'+list.id;checkbox.checked=runtime.checkedLocalIds.has(list.id);checkbox.setAttribute('aria-label','Select set '+libraryLabel(list));checkbox.onchange=()=>{checkbox.checked?runtime.checkedLocalIds.add(list.id):runtime.checkedLocalIds.delete(list.id);renderLibrary();$('library-check-'+list.id)?.focus();};
+  const row=libraryNode('li',undefined,'library-row'),checkbox=libraryNode('input');checkbox.type='checkbox';checkbox.id='library-check-'+list.id;checkbox.checked=runtime.checkedLocalIds.has(list.id);checkbox.disabled=!!runtime.deleting;checkbox.setAttribute('aria-label','Select set '+libraryLabel(list));checkbox.onchange=()=>{checkbox.checked?runtime.checkedLocalIds.add(list.id):runtime.checkedLocalIds.delete(list.id);renderLibrary();$('library-check-'+list.id)?.focus();};
   const button=libraryButton(list.name,async()=>{if(await selectLibrarySet(list.id)){runtime.folderId=Library.folderOf(snapshot,librarySetId(list)) || null;runtime.view='folder';runtime.query='';$('library-search').value='';renderLibrary();}});button.className='library-item-name ghost';
   row.append(checkbox,button);if(runtime.query || runtime.view==='all')row.append(libraryNode('span',libraryLabel(list),'hint library-path'));if(list.id===listId)row.append(libraryNode('span','Open set','hint'));
   row.append(libraryButton('Move',()=>openLibraryMove({type:'sets',localIds:[list.id]}),!mutable));host.append(row);
@@ -5246,6 +5251,27 @@ async function retryLibraryChange(){
  }
  const saved=await saveTeacherLibrary(proposal.operation);if(!libraryActive(scope))return false;
  if(saved){scope.runtime.checkedLocalIds.clear();renderLibrary();}return saved;
+}
+
+async function deleteLibrarySelection(){
+ const scope=libraryScope(),runtime=scope.runtime;
+ if(!libraryEnabled() || runtime.busy || runtime.deleting || runtime.proposal || !libraryStandalone() && (!runtime.ready || state.library.authority!=='server' || navigator.onLine===false)){libraryMessage('Reload folders or finish the pending organization change before deleting sets.');return false;}
+ const lists=state.lists.filter(list=>runtime.checkedLocalIds.has(list.id));if(!lists.length)return false;
+ runtime.deleting=true;let deleted=0;renderLibrary();
+ try{
+  if(!await leaveTeacherSetWorkspace() || !libraryActive(scope))return false;
+  const ending=libraryStandalone()?'This deletes their words and learning progress on this device.':'This deletes their private saved copies, stops pending recordings, and clears their learning progress on this device. Published student links remain available.';
+  if(!confirm('Delete '+lists.length+' selected set'+(lists.length===1?'':'s')+'?\n\n'+lists.map(list=>'• '+libraryLabel(list)).join('\n')+'\n\n'+ending))return false;
+  for(const list of lists){
+   if(!libraryActive(scope))return false;
+   libraryMessage('Deleting sets… '+deleted+' of '+lists.length+' deleted.');renderLibrary();
+   if(!await deleteTeacherSet(list) || !libraryActive(scope))return false;
+   deleted++;runtime.checkedLocalIds.delete(list.id);
+   if(!removeLocalSet(list))throw Error('Browser storage could not save deletion cleanup. Reload before continuing; server deletions remain applied.');
+  }
+  libraryMessage(deleted+' selected set'+(deleted===1?'':'s')+' deleted.');return true;
+ }catch(error){if(libraryActive(scope))libraryMessage(deleted+' of '+lists.length+' sets deleted. Remaining sets are still selected. '+error.message);return false;}
+ finally{runtime.deleting=false;if(libraryActive(scope)){renderSetup();renderLibrary();$('library-search').focus();}}
 }
 
 const MAX_IMPORT = 64 * 1024 * 1024;
@@ -10031,14 +10057,21 @@ $('split-list').onclick=async()=>{
   if(state===owner && ai.token===token)await placeCreatedSets(saved,destination);
  }catch(error){editorStatus(error.message);}
 };
+function removeLocalSet(list){
+ if(state.library){delete state.library.snapshot.placements[librarySetId(list)];state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>p.localId!==list.id);}
+ state.lists=state.lists.filter(row=>row.id!==list.id);delete state.settings.selected[list.id];clearListLearningData(state,list.id);
+ if(listId===list.id)listId=state.lists[0]?.id || '';
+ if(typeof libraryRuntime!=='undefined')libraryRuntime.checkedLocalIds.delete(list.id);
+ const saved=save();if(saved){clearParkedActivity(list.id);removeVocabulary(list);}return saved;
+}
 $('delete-list').onclick=async()=>{
+ if(typeof libraryRuntime!=='undefined' && libraryRuntime.deleting)return;
  const l=selectedList(),owner=state;if(!l)return;
  const message=ai.role==='teacher'&&ai.token?'Delete private saved set “'+l.name+'” and stop pending recordings? Published student links remain available.':'Delete “'+l.name+'” and its words?';
  if(!confirm(message))return;
  try{
   if(!await deleteTeacherSet(l)||state!==owner)return;
-  if(state.library){delete state.library.snapshot.placements[librarySetId(l)];state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>p.localId!==l.id);}
-  state.lists=state.lists.filter(x=>x.id!==l.id);delete state.settings.selected[l.id];clearListLearningData(state,l.id);clearParkedActivity(l.id);removeVocabulary(l);listId=state.lists[0]?.id||'';save();renderSetup();status('List deleted.');
+  const cached=removeLocalSet(l);renderSetup();status(cached?'List deleted.':'Deletion cleanup could not be saved in this browser. Reload before continuing.');
  }catch(error){if(state===owner)status('Could not delete the saved set. '+error.message);}
 };
 $('reset-progress').onclick=()=>{const l=selectedList();if(!l)return;const message='Reset learning progress for “'+l.name+'”? This clears its review statistics and past practice summaries. The word list, definitions, selection, and settings will stay.';if(!confirm(message))return;clearListLearningData(state,l.id);clearParkedActivity(l.id);save();status('Learning progress and practice summaries reset for “'+l.name+'”.');};
