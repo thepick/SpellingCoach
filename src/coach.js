@@ -793,6 +793,7 @@ async function exportFullBackup() {
  }).catch(() => []);
  if (state !== owner || ai.token !== token) return;
  delete snapshot.learningCheckpoint;
+ if(typeof libraryForBackup==='function')snapshot.library=libraryForBackup(snapshot.library,snapshot.lists);
  const backup = {kind: 'spellingcoach-backup', v: 1, state: snapshot, packs, questionHistory: archived,
   theme: themePreference.value};
  if (new Blob([JSON.stringify(backup)]).size > MAX_IMPORT) throw Error('The backup is too large. Export individual vocabulary packs first.');
@@ -809,7 +810,8 @@ async function restoreFullBackup(backup) {
  if (!backup.state.lists.every(listOK) || new Set(backup.state.lists.map(list => list.id)).size !== backup.state.lists.length) {
   throw Error('Backup contains invalid or duplicate word lists.');
  }
- const restored = clean(backup.state);
+ const source={...backup.state};if(typeof libraryForBackup==='function')source.library=libraryForBackup(backup.state.library,backup.state.lists);
+ const restored = clean(source);
  delete restored.learningCheckpoint;
  if (backup.state.session && !restored.session || backup.state.learningSession && !restored.learningSession) {
   throw Error('Backup contains an invalid session.');
@@ -863,6 +865,7 @@ async function restoreFullBackup(backup) {
  }
  if (state !== restored || ai.token !== token) return 'Restore stopped because the workspace changed.';
  for (const list of old.lists) removeVocabulary(list);
+ if(typeof resetLibraryRuntime==='function')resetLibraryRuntime();
  themePreference.set(backup.theme);
  renderTheme();
  listId = (state.session || state.learningSession || {}).listId || state.lists[0]?.id || '';

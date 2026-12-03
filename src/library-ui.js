@@ -156,6 +156,9 @@ function initLibraryUI(){
   else $('library-move-error').textContent=runtime.message;
  };
  $('library-save-restored').onclick=()=>void reviewRestoredLibrary();
+ $('library-restore-cancel').onclick=()=>$('library-restore-dialog').close();
+ $('library-restore-form').onsubmit=async event=>{event.preventDefault();const preview=libraryRuntime.restorePreview;if(!preview)return;preview.confirmed=true;if(await saveRestoredLibrary(preview))$('library-restore-dialog').close();else{$('library-restore-dialog').close();libraryRuntime.restorePreview=null;}};
+ $('library-export-recovery').onclick=()=>{download('WordLab device recovery.json',JSON.stringify({kind:'wordlab-device-recovery',v:1,state}),'application/json');};
  $('library-use-server').onclick=async()=>{
   const scope=libraryScope();if(!confirm('Use saved server folders instead of this restored organization? A recovery copy will be kept on this device.'))return;
   try{const response=libraryResponse(await service('/teacher/library',{root:scope.root,token:scope.token}));if(!libraryActive(scope))return;localStorage.setItem(KEY+'.library.restore-recovery.'+Date.now(),JSON.stringify(state.library));adoptLibrary(response);libraryMessage('Using saved server folders.');renderLibrary();}catch(error){if(libraryActive(scope))libraryMessage(error.message);}
@@ -221,4 +224,49 @@ function openLibraryMove(target){
  const root=libraryNode('option','My sets');root.value='';select.append(root);
  for(const folder of state.library.snapshot.folders){const option=libraryNode('option',Library.path(state.library.snapshot,folder.id).map(f=>f.name).join(' › '));option.value=folder.id;option.disabled=target.type==='folder' && Library.path(state.library.snapshot,folder.id).some(f=>f.id===target.id);select.append(option);}
  select.value=libraryDestination() || '';if(select.selectedOptions?.[0]?.disabled)select.value='';$('library-move-error').textContent='';$('library-move-title').textContent=target.type==='folder'?'Move folder':'Move selected sets';$('library-move-dialog').showModal();select.focus();
+}
+
+function libraryForBackup(envelope,lists){
+ const library=cleanLibraryState(envelope),counts=new Map();
+ for(const list of lists){const id=librarySetId(list);counts.set(id,(counts.get(id)||0)+1);}
+ for(const id of Object.keys(library.snapshot.placements)){
+  if(!counts.has(id))throw Error('Some folder members are missing from this device. Export unsaved sets individually before recovering saved sets; keep browser data for recovery.');
+  if(counts.get(id)!==1)throw Error('Duplicate canonical set IDs make the folder placement ambiguous. Export these sets individually.');
+ }
+ if(library.pendingPlacements.some(p=>!lists.some(l=>l.id===p.localId)))throw Error('A pending folder placement refers to a missing set.');
+ return {...library,revision:null,authority:'restored'};
+}
+function librarySummary(snapshot,names){
+ const lines=snapshot.folders.map(f=>'Folder: '+Library.path(snapshot,f.id).map(row=>row.name).join(' › '));
+ for(const [id,name] of names){const folder=snapshot.placements[id];lines.push((folder?Library.path(snapshot,folder).map(f=>f.name).join(' › '):'My sets')+' › '+name);}
+ return lines.join('\n') || 'No folders or sets.';
+}
+async function reviewRestoredLibrary(){
+ if(!libraryEnabled() || libraryStandalone() || state.library.authority!=='restored')return;
+ const scope=libraryScope();
+ try{
+  const current=libraryResponse(await service('/teacher/library',{root:scope.root,token:scope.token}));if(!libraryActive(scope))return;
+  const saved=await service('/teacher/sets',{root:scope.root,token:scope.token});if(!libraryActive(scope))return;
+  const owned=new Map(saved.sets.map(row=>[row.pack.id,row.pack])),candidate=libraryForBackup(state.library,state.lists).snapshot;
+  for(const id of Object.keys(candidate.placements)){
+   const list=state.lists.find(l=>librarySetId(l)===id);if(!owned.has(id))throw Error('This account is missing set “'+(list?.name || id)+'”. Save or recover that set before uploading organization.');
+   if(list.remoteConflict)throw Error('Resolve the saved-content conflict in “'+list.name+'” before uploading organization.');
+   const pack=outputPack(list,await loadVocabulary(list));if(!libraryActive(scope))return;
+   if(JSON.stringify(pack)!==JSON.stringify(owned.get(id)))throw Error('“'+list.name+'” differs from its private saved copy. Save or recover it before uploading organization.');
+  }
+  const names=new Map([...owned].map(([id,pack])=>[id,pack.name]));
+  $('library-restore-current').value=librarySummary(current.library,names);$('library-restore-next').value=librarySummary(candidate,names);
+  libraryRuntime.restorePreview={scope,current,revision:current.revision,library:candidate,confirmed:false};$('library-restore-dialog').showModal();$('library-restore-confirm').focus();
+ }catch(error){if(libraryActive(scope))libraryMessage(error.message);}
+}
+function saveRestoredLibrary(preview){
+ if(!preview?.confirmed || !libraryActive(preview.scope))return Promise.resolve(false);
+ return queueLibrary(async scope=>{
+  try{
+   if(!libraryActive(preview.scope) || state.library.authority!=='restored' || !Library.equal(state.library.snapshot,preview.library))throw Error('The restored organization changed. Review it again.');
+   const recoveryKey=KEY+'.library.restore-recovery.'+Date.now();localStorage.setItem(recoveryKey,JSON.stringify(preview.current));if(!libraryActive(scope))return false;
+   const response=await putLibrarySnapshot(scope,preview.library,preview.revision);if(!response || !libraryActive(scope))return false;
+   adoptLibrary(response);scope.runtime.restorePreview=null;libraryMessage('Restored organization saved to this account. Previous server folders are preserved on this device under '+recoveryKey+'.');return true;
+  }catch(error){if(libraryActive(scope))libraryMessage('Organization was not replaced. '+error.message);return false;}
+ });
 }

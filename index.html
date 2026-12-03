@@ -541,7 +541,7 @@ details > summary { cursor: pointer; }
 </section>
 <dialog id="tools-dialog" class="tools-dialog" aria-labelledby="tools-title"><div class="tools-panel">
  <div class="row between tools-heading"><div><h1 id="tools-title">Tools</h1><p class="subhead">Back up your work and adjust practice preferences.</p></div><button id="close-tools" class="ghost" aria-label="Close tools">Close</button></div>
- <section class="tool-section"><h2>Backup and restore</h2><p class="hint">Create a saved copy of your word lists before clearing browser data.</p><div class="actions"><button id="export-images" type="button" class="secondary">Export Set</button><button id="terms-template-guide" type="button" class="ghost">Download CSV import template</button><button id="export-json" class="secondary">Export full backup</button><button id="import-json" class="secondary">Import backup</button></div><fieldset class="transfer-components"><legend>Include when exporting or restoring a backup</legend><label class="checkline"><input id="backup-audio" type="checkbox" checked> Audio</label><label class="checkline"><input id="backup-images" type="checkbox" checked> Images</label></fieldset><input id="json-file" type="file" accept=".json,.zip,application/json,application/zip" hidden><button id="images-offline" type="button" class="ghost">Save selected set images for offline use</button><p id="images-offline-status" class="hint" role="status"></p><p class="hint">Backups with audio or images download as ZIP files. Older JSON backups still work. Only existing recordings are included; exporting does not generate paid audio.</p><p id="backup-status" class="status" role="status"></p></section>
+ <section class="tool-section"><h2>Backup and restore</h2><p class="hint">Create a saved copy of your word lists before clearing browser data.</p><div class="actions"><button id="export-images" type="button" class="secondary">Export Set</button><button id="terms-template-guide" type="button" class="ghost">Download CSV import template</button><button id="export-json" class="secondary">Export full backup</button><button id="import-json" class="secondary">Import backup</button><button id="library-export-recovery" type="button" class="ghost small">Export device recovery data</button></div><fieldset class="transfer-components"><legend>Include when exporting or restoring a backup</legend><label class="checkline"><input id="backup-audio" type="checkbox" checked> Audio</label><label class="checkline"><input id="backup-images" type="checkbox" checked> Images</label></fieldset><input id="json-file" type="file" accept=".json,.zip,application/json,application/zip" hidden><button id="images-offline" type="button" class="ghost">Save selected set images for offline use</button><p id="images-offline-status" class="hint" role="status"></p><p class="hint">Backups with audio or images download as ZIP files. Older JSON backups still work. Only existing recordings are included; exporting does not generate paid audio.</p><p id="backup-status" class="status" role="status"></p></section>
  <section id="tools-api-keys" class="tool-section" hidden><h2>API keys</h2><p class="hint">Manage your Groq and OpenRouter keys.</p><div class="actions"><button id="open-teacher" type="button" class="secondary">API keys</button></div></section>
  <section id="tools-teaching-options" class="tool-section"><h2>Teaching options</h2><p id="tools-teaching-help" class="hint">Defaults for local practice and new student links. Shared sets have their own rules in Prepare &amp; share.</p><div id="local-teaching-defaults" class="stack teaching-options">
   <label class="checkline"><input id="retype-toggle" type="checkbox"><span>Require a correct second attempt after a spelling error</span></label>
@@ -562,7 +562,7 @@ details > summary { cursor: pointer; }
    <div><label for="speech-rate">Local playback speed <span id="rate-label">0.85</span></label><input id="speech-rate" aria-describedby="device-rate-help" type="range" min="0.5" max="1.2" step="0.05"><div id="device-rate-help" class="hint">Changes device speech and recordings saved on this device, including local Paul clips. Use Listen slowly for shared recordings.</div></div>
   </div><div class="actions"><button id="preview-voice" class="ghost small">Preview device voice</button></div></div><div class="actions"><a id="offline-download" href="WordLab%20v0.2.0.html" download>Download offline app</a></div>
  </details>
- <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build e5b9f0c13740</span></div><button id="done-tools">Close</button></div>
+ <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build d10be074debd</span></div><button id="done-tools">Close</button></div>
 </div></dialog><dialog id="create-list-dialog" class="tools-dialog create-list-dialog" aria-labelledby="create-list-title"><form id="create-list-form" class="tools-panel create-list-form"><div class="tools-heading"><h1 id="create-list-title">Create a word list</h1><p id="create-list-intro" class="subhead">Give your list a name, then add or import the words to practice.</p></div><div class="stack"><div><p id="create-list-folder" class="hint" hidden></p><label for="create-list-name">Name</label><input id="create-list-name" type="text" maxlength="80" autocomplete="off" placeholder="For example, Week 3 spelling" required autofocus></div><div id="create-list-grade-field"><label for="create-list-grade">Grade preset for this new set</label><select id="create-list-grade"><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5" selected>Grade 5</option><option value="6">Grade 6</option><option value="7">Grade 7</option><option value="8">Grade 8</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select><p class="hint">Copies your grade defaults into this set. You can adjust them in Prepare &amp; share.</p></div><div><label for="create-list-words">Words or phrases</label><textarea id="create-list-words" spellcheck="false" placeholder="because&#10;different&#10;important" aria-describedby="create-list-help" required></textarea><div id="create-list-help" class="hint">Enter up to 200 words or phrases, one per line. Repeated words are removed.</div></div></div><details id="word-list-upload" hidden>
  <summary>Upload word list</summary>
  <div class="stack">
@@ -770,6 +770,12 @@ details > summary { cursor: pointer; }
  <div class="actions"><button type="submit">Move here</button><button id="library-move-cancel" type="button" class="secondary">Cancel</button></div>
 </form></dialog>
 
+<dialog id="library-restore-dialog" class="tools-dialog" aria-labelledby="library-restore-title"><form id="library-restore-form" class="tools-panel">
+ <h2 id="library-restore-title">Review restored organization</h2><p>This replaces private folders and set locations in this account. Lesson content and student links stay unchanged. A recovery copy of the current folders will be saved on this device.</p>
+ <label for="library-restore-current">Current server organization</label><textarea id="library-restore-current" readonly rows="8"></textarea>
+ <label for="library-restore-next">Restored organization to save</label><textarea id="library-restore-next" readonly rows="8"></textarea>
+ <div class="actions"><button id="library-restore-confirm" type="submit">Replace private organization</button><button id="library-restore-cancel" type="button" class="secondary">Cancel</button></div>
+</form></dialog>
 <script>
 (function(){
 'use strict';
@@ -5112,6 +5118,9 @@ function initLibraryUI(){
   else $('library-move-error').textContent=runtime.message;
  };
  $('library-save-restored').onclick=()=>void reviewRestoredLibrary();
+ $('library-restore-cancel').onclick=()=>$('library-restore-dialog').close();
+ $('library-restore-form').onsubmit=async event=>{event.preventDefault();const preview=libraryRuntime.restorePreview;if(!preview)return;preview.confirmed=true;if(await saveRestoredLibrary(preview))$('library-restore-dialog').close();else{$('library-restore-dialog').close();libraryRuntime.restorePreview=null;}};
+ $('library-export-recovery').onclick=()=>{download('WordLab device recovery.json',JSON.stringify({kind:'wordlab-device-recovery',v:1,state}),'application/json');};
  $('library-use-server').onclick=async()=>{
   const scope=libraryScope();if(!confirm('Use saved server folders instead of this restored organization? A recovery copy will be kept on this device.'))return;
   try{const response=libraryResponse(await service('/teacher/library',{root:scope.root,token:scope.token}));if(!libraryActive(scope))return;localStorage.setItem(KEY+'.library.restore-recovery.'+Date.now(),JSON.stringify(state.library));adoptLibrary(response);libraryMessage('Using saved server folders.');renderLibrary();}catch(error){if(libraryActive(scope))libraryMessage(error.message);}
@@ -5177,6 +5186,51 @@ function openLibraryMove(target){
  const root=libraryNode('option','My sets');root.value='';select.append(root);
  for(const folder of state.library.snapshot.folders){const option=libraryNode('option',Library.path(state.library.snapshot,folder.id).map(f=>f.name).join(' › '));option.value=folder.id;option.disabled=target.type==='folder' && Library.path(state.library.snapshot,folder.id).some(f=>f.id===target.id);select.append(option);}
  select.value=libraryDestination() || '';if(select.selectedOptions?.[0]?.disabled)select.value='';$('library-move-error').textContent='';$('library-move-title').textContent=target.type==='folder'?'Move folder':'Move selected sets';$('library-move-dialog').showModal();select.focus();
+}
+
+function libraryForBackup(envelope,lists){
+ const library=cleanLibraryState(envelope),counts=new Map();
+ for(const list of lists){const id=librarySetId(list);counts.set(id,(counts.get(id)||0)+1);}
+ for(const id of Object.keys(library.snapshot.placements)){
+  if(!counts.has(id))throw Error('Some folder members are missing from this device. Export unsaved sets individually before recovering saved sets; keep browser data for recovery.');
+  if(counts.get(id)!==1)throw Error('Duplicate canonical set IDs make the folder placement ambiguous. Export these sets individually.');
+ }
+ if(library.pendingPlacements.some(p=>!lists.some(l=>l.id===p.localId)))throw Error('A pending folder placement refers to a missing set.');
+ return {...library,revision:null,authority:'restored'};
+}
+function librarySummary(snapshot,names){
+ const lines=snapshot.folders.map(f=>'Folder: '+Library.path(snapshot,f.id).map(row=>row.name).join(' › '));
+ for(const [id,name] of names){const folder=snapshot.placements[id];lines.push((folder?Library.path(snapshot,folder).map(f=>f.name).join(' › '):'My sets')+' › '+name);}
+ return lines.join('\n') || 'No folders or sets.';
+}
+async function reviewRestoredLibrary(){
+ if(!libraryEnabled() || libraryStandalone() || state.library.authority!=='restored')return;
+ const scope=libraryScope();
+ try{
+  const current=libraryResponse(await service('/teacher/library',{root:scope.root,token:scope.token}));if(!libraryActive(scope))return;
+  const saved=await service('/teacher/sets',{root:scope.root,token:scope.token});if(!libraryActive(scope))return;
+  const owned=new Map(saved.sets.map(row=>[row.pack.id,row.pack])),candidate=libraryForBackup(state.library,state.lists).snapshot;
+  for(const id of Object.keys(candidate.placements)){
+   const list=state.lists.find(l=>librarySetId(l)===id);if(!owned.has(id))throw Error('This account is missing set “'+(list?.name || id)+'”. Save or recover that set before uploading organization.');
+   if(list.remoteConflict)throw Error('Resolve the saved-content conflict in “'+list.name+'” before uploading organization.');
+   const pack=outputPack(list,await loadVocabulary(list));if(!libraryActive(scope))return;
+   if(JSON.stringify(pack)!==JSON.stringify(owned.get(id)))throw Error('“'+list.name+'” differs from its private saved copy. Save or recover it before uploading organization.');
+  }
+  const names=new Map([...owned].map(([id,pack])=>[id,pack.name]));
+  $('library-restore-current').value=librarySummary(current.library,names);$('library-restore-next').value=librarySummary(candidate,names);
+  libraryRuntime.restorePreview={scope,current,revision:current.revision,library:candidate,confirmed:false};$('library-restore-dialog').showModal();$('library-restore-confirm').focus();
+ }catch(error){if(libraryActive(scope))libraryMessage(error.message);}
+}
+function saveRestoredLibrary(preview){
+ if(!preview?.confirmed || !libraryActive(preview.scope))return Promise.resolve(false);
+ return queueLibrary(async scope=>{
+  try{
+   if(!libraryActive(preview.scope) || state.library.authority!=='restored' || !Library.equal(state.library.snapshot,preview.library))throw Error('The restored organization changed. Review it again.');
+   const recoveryKey=KEY+'.library.restore-recovery.'+Date.now();localStorage.setItem(recoveryKey,JSON.stringify(preview.current));if(!libraryActive(scope))return false;
+   const response=await putLibrarySnapshot(scope,preview.library,preview.revision);if(!response || !libraryActive(scope))return false;
+   adoptLibrary(response);scope.runtime.restorePreview=null;libraryMessage('Restored organization saved to this account. Previous server folders are preserved on this device under '+recoveryKey+'.');return true;
+  }catch(error){if(libraryActive(scope))libraryMessage('Organization was not replaced. '+error.message);return false;}
+ });
 }
 
 const MAX_IMPORT = 64 * 1024 * 1024;
@@ -6203,6 +6257,7 @@ async function exportFullBackup() {
  }).catch(() => []);
  if (state !== owner || ai.token !== token) return;
  delete snapshot.learningCheckpoint;
+ if(typeof libraryForBackup==='function')snapshot.library=libraryForBackup(snapshot.library,snapshot.lists);
  const backup = {kind: 'spellingcoach-backup', v: 1, state: snapshot, packs, questionHistory: archived,
   theme: themePreference.value};
  if (new Blob([JSON.stringify(backup)]).size > MAX_IMPORT) throw Error('The backup is too large. Export individual vocabulary packs first.');
@@ -6219,7 +6274,8 @@ async function restoreFullBackup(backup) {
  if (!backup.state.lists.every(listOK) || new Set(backup.state.lists.map(list => list.id)).size !== backup.state.lists.length) {
   throw Error('Backup contains invalid or duplicate word lists.');
  }
- const restored = clean(backup.state);
+ const source={...backup.state};if(typeof libraryForBackup==='function')source.library=libraryForBackup(backup.state.library,backup.state.lists);
+ const restored = clean(source);
  delete restored.learningCheckpoint;
  if (backup.state.session && !restored.session || backup.state.learningSession && !restored.learningSession) {
   throw Error('Backup contains an invalid session.');
@@ -6273,6 +6329,7 @@ async function restoreFullBackup(backup) {
  }
  if (state !== restored || ai.token !== token) return 'Restore stopped because the workspace changed.';
  for (const list of old.lists) removeVocabulary(list);
+ if(typeof resetLibraryRuntime==='function')resetLibraryRuntime();
  themePreference.set(backup.theme);
  renderTheme();
  listId = (state.session || state.learningSession || {}).listId || state.lists[0]?.id || '';
