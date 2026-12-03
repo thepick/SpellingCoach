@@ -26,6 +26,21 @@ test('private libraries start empty, use independent CAS, and never generate con
  assert.equal((await f.call('PUT','/teacher/library',{expectedRevision:1,library,extra:'x'})).status,400);
 });
 
+test('library owner isolation, revocation, request bounds and deletion rollback',async()=>{
+ const f=fixture({TEACHER_KEY_ENCRYPTION_SECRET:'synthetic-library-key-encryption-secret'}),teacher=await invited(f,'library-teacher');
+ const library={v:1,folders:[{id:'f_private',parentId:null,name:'Private'}],placements:{}};
+ const saved=await f.call('PUT','/teacher/library',{expectedRevision:0,library});assert.equal(saved.headers.get('Cache-Control'),'no-store');
+ assert.deepEqual((await f.call('GET','/teacher/library',undefined,teacher.token)).data.library.folders,[]);
+ assert.equal((await f.call('PUT','/teacher/library',{expectedRevision:0,library:{...library,placements:{'operator-only':'f_private'}}},teacher.token)).status,400);
+ assert.equal((await f.call('PUT','/teacher/library',{expectedRevision:1,library,padding:'x'.repeat(1048576)})).status,413);
+ await f.call('POST','/admin/revoketeacher',{id:teacher.teacher.id});assert.equal((await f.call('GET','/teacher/library',undefined,teacher.token)).status,401);
+ const pack={kind:'spellingcoach-pack',v:1,id:'rollback-lesson',version:1,name:'Lesson',words:[{word:'cat',vocabulary:null}]};await f.call('POST','/teacher/sets',{pack,expectedVersion:0});
+ f.db.exec("CREATE TRIGGER fixture_library_abort BEFORE UPDATE ON teacher_libraries BEGIN SELECT RAISE(ABORT, 'fixture failure'); END");
+ assert.equal((await f.call('DELETE','/teacher/sets/rollback-lesson')).status,500);
+ assert(f.db.prepare('SELECT id FROM teacher_sets WHERE id = ?').get(pack.id));assert(f.db.prepare('SELECT id FROM teacher_audio_queue WHERE id = ?').get(pack.id));assert.equal((await f.call('GET','/teacher/library')).data.revision,1);
+ f.db.exec('DROP TRIGGER fixture_library_abort');
+});
+
 test('set deletion atomically cleans membership, advances root deletion revision, and retains published packs',async()=>{
  const f=fixture();const pack={kind:'spellingcoach-pack',v:1,id:'library-lesson',version:1,name:'Lesson',words:[{word:'cat',vocabulary:null}]};
  assert.equal((await f.call('POST','/teacher/sets',{pack,expectedVersion:0})).status,200);

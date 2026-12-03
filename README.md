@@ -1,5 +1,17 @@
 # WordLab
 
+## Organize your sets
+
+Use **My sets** to create nested folders for classes, subjects, units, or individual learners. Open a folder, then create or import a set there. Use a folder’s **Actions** to rename or move it. Select set checkboxes and choose **Move selected** to organize several lessons together. **All sets** searches the whole library; **Unfiled** shows sets saved directly in My sets. Search results include each set’s folder path.
+
+Folders belong to the signed-in teacher account and synchronize separately from lesson content. Moving a folder or set does not change student links, approvals, recordings, pictures, or learning progress, and does not generate paid content. Existing lessons start unfiled. Folders may contain up to eight levels; only empty folders can be deleted. Students continue using individual lesson links.
+
+If another browser changes folders, review the refreshed organization and retry the pending change. If a lesson saves but its placement fails, it remains available with **Retry** and **Choose folder** actions. Reconnect before changing signed-in folders while offline. The standalone offline HTML can organize its own device-local library.
+
+Full JSON and media ZIP backups preserve folders. Restoring a backup first restores organization on this device; **Save restored organization to this account** previews the replacement before changing server folders. Missing/conflicted sets must be resolved first. The previous server organization is preserved locally. **Tools → Export device recovery data** includes diagnostic state and these folder recovery copies; it is not a normal importable full backup. Keep individual set exports before recovering server copies if a complete full backup is unavailable.
+
+For the local synthetic browser check, use an existing Playwright installation (`PLAYWRIGHT_MODULE` may point to it) and run `node scripts/check-library-folders.mjs` after building. It exercises nested folders, creation/import, bulk moves, rename/subtree move/deletion, public-link preservation, two-browser conflicts, JSON/media ZIP restore, account isolation, keyboard cancellation, and responsive themes with provider generation disabled. Screenshots and synthetic backups go to a temporary directory or `WORDLAB_CHECK_OUTPUT`.
+
 ## Import terms, definitions, and pictures
 
 Choose **Import Set** from your sets, or from **Prepare & share**. The importer includes a format guide, column examples, a CSV template, and a working example ZIP with pictures.

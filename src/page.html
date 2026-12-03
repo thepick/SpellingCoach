@@ -316,6 +316,7 @@ const themePreference = (() => {
   <p>CSV tip: put text containing a comma inside double quotes, for example <code>"Water that falls as rain, snow, sleet, or hail."</code>. Spreadsheet apps normally handle this when saving as CSV.</p>
   <div class="actions"><button id="terms-template" type="button" class="secondary">Download CSV template</button><button id="terms-example-zip" type="button" class="secondary">Download example ZIP with images</button></div>
  </div></details>
+ <p id="terms-folder" class="hint" hidden></p>
  <div class="settings"><label>Import into<select id="terms-target"></select></label><label>New set name<input id="terms-name" type="text" maxlength="80"></label><label>Existing terms<select id="terms-merge"><option value="add">Preserve existing wording; add new terms</option><option value="replace">Replace matching terms with selected rows</option></select></label></div>
  <label>Choose a set file (JSON, ZIP, CSV, or TSV)<input id="terms-source" type="file" accept=".json,.csv,.tsv,.zip,application/json,text/csv,text/tab-separated-values,application/zip"></label>
  <details><summary>Paste spreadsheet rows instead</summary><label for="terms-paste">Paste terms and definitions, including column headings if available</label><textarea id="terms-paste" rows="5" placeholder="term&#9;definition&#9;image"></textarea><button id="terms-paste-parse" type="button" class="secondary">Preview pasted rows</button></details>
