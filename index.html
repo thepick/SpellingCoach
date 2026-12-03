@@ -544,7 +544,7 @@ details > summary { cursor: pointer; }
    <div><label for="speech-rate">Local playback speed <span id="rate-label">0.85</span></label><input id="speech-rate" aria-describedby="device-rate-help" type="range" min="0.5" max="1.2" step="0.05"><div id="device-rate-help" class="hint">Changes device speech and recordings saved on this device, including local Paul clips. Use Listen slowly for shared recordings.</div></div>
   </div><div class="actions"><button id="preview-voice" class="ghost small">Preview device voice</button></div></div><div class="actions"><a id="offline-download" href="WordLab%20v0.2.0.html" download>Download offline app</a></div>
  </details>
- <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build 5e389bcb1ed8</span></div><button id="done-tools">Close</button></div>
+ <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build 334e7d3759c4</span></div><button id="done-tools">Close</button></div>
 </div></dialog><dialog id="create-list-dialog" class="tools-dialog create-list-dialog" aria-labelledby="create-list-title"><form id="create-list-form" class="tools-panel create-list-form"><div class="tools-heading"><h1 id="create-list-title">Create a word list</h1><p id="create-list-intro" class="subhead">Give your list a name, then add or import the words to practice.</p></div><div class="stack"><div><label for="create-list-name">Name</label><input id="create-list-name" type="text" maxlength="80" autocomplete="off" placeholder="For example, Week 3 spelling" required autofocus></div><div id="create-list-grade-field"><label for="create-list-grade">Grade preset for this new set</label><select id="create-list-grade"><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5" selected>Grade 5</option><option value="6">Grade 6</option><option value="7">Grade 7</option><option value="8">Grade 8</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select><p class="hint">Copies your grade defaults into this set. You can adjust them in Prepare &amp; share.</p></div><div><label for="create-list-words">Words or phrases</label><textarea id="create-list-words" spellcheck="false" placeholder="because&#10;different&#10;important" aria-describedby="create-list-help" required></textarea><div id="create-list-help" class="hint">Enter up to 200 words or phrases, one per line. Repeated words are removed.</div></div></div><details id="word-list-upload" hidden>
  <summary>Upload word list</summary>
  <div class="stack">
@@ -4864,6 +4864,77 @@ const GenerationSettings = (() => {
 })();
 if (typeof module === 'object' && module.exports) module.exports=GenerationSettings;
 
+const Library = (() => {
+ const id = value => typeof value==='string' && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,95}$/.test(value);
+ const object = value => !!value && typeof value==='object' && !Array.isArray(value);
+ const shape = (value,keys) => object(value) && Object.keys(value).length===keys.length && keys.every(key=>Object.hasOwn(value,key));
+ const check = (ok,message='Invalid folder organization.') => {if(!ok)throw Error(message);};
+ const empty = () => ({v:1,folders:[],placements:{}});
+ const compare = (a,b) => a<b?-1:a>b?1:0;
+ function validate(value) {
+  check(shape(value,['v','folders','placements']) && value.v===1 && Array.isArray(value.folders) && value.folders.length<=500 && object(value.placements) && Object.keys(value.placements).length<=10000);
+  const seen=new Map(),siblings=new Set(),folders=[];
+  for(const row of value.folders){
+   check(shape(row,['id','parentId','name']) && id(row.id) && row.id.startsWith('f_') && (row.parentId===null || id(row.parentId)) && typeof row.name==='string');
+   const name=row.name.normalize('NFC').trim();
+   check(name.length>0 && [...name].length<=80 && !/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(row.name),'Enter a folder name of 1–80 characters without control characters.');
+   check(!seen.has(row.id),'Folder IDs must be unique.');
+   const key=JSON.stringify([row.parentId,name.toLowerCase()]);check(!siblings.has(key),'A folder with this name already exists here.');siblings.add(key);
+   const next={id:row.id,parentId:row.parentId,name};seen.set(row.id,next);folders.push(next);
+  }
+  for(const folder of folders){
+   let current=folder,depth=0;const visited=new Set();
+   while(current){check(!visited.has(current.id),'A folder cannot contain itself.');visited.add(current.id);check(++depth<=8,'Folders can be nested up to eight levels.');
+    if(current.parentId===null)break;check(seen.has(current.parentId),'The parent folder no longer exists.');current=seen.get(current.parentId);
+   }
+  }
+  const placements={};
+  for(const key of Object.keys(value.placements).sort(compare)){check(id(key) && typeof value.placements[key]==='string' && seen.has(value.placements[key]),'A set refers to an unavailable folder.');Object.defineProperty(placements,key,{value:value.placements[key],enumerable:true,writable:true,configurable:true});}
+  return {v:1,folders:folders.sort((a,b)=>compare(a.id,b.id)),placements};
+ }
+ function path(snapshot,folderId){
+  if(folderId===null)return[];
+  const byId=new Map(snapshot.folders.map(f=>[f.id,f])),out=[],seen=new Set();let current=folderId;
+  while(current!==null){check(!seen.has(current),'A folder cannot contain itself.');seen.add(current);const row=byId.get(current);check(row,'This folder is unavailable.');out.unshift({...row});current=row.parentId;check(out.length<=8);}
+  return out;
+ }
+ function apply(snapshot,operation){
+  const result=validate(snapshot),types={createFolder:['type','id','parentId','name'],renameFolder:['type','id','name'],moveFolder:['type','id','parentId'],deleteFolder:['type','id'],moveSets:['type','setIds','folderId']};
+  check(object(operation) && Object.hasOwn(types,operation.type) && shape(operation,types[operation.type]));
+  if(operation.type==='moveSets'){
+   check(Array.isArray(operation.setIds) && operation.setIds.length>0 && operation.setIds.length<=10000 && operation.setIds.every(id));
+   check(operation.folderId===null || result.folders.some(f=>f.id===operation.folderId),'Choose an available destination folder.');
+   for(const setId of new Set(operation.setIds)){if(operation.folderId===null)delete result.placements[setId];else Object.defineProperty(result.placements,setId,{value:operation.folderId,enumerable:true,writable:true,configurable:true});}
+  }else if(operation.type==='createFolder')result.folders.push({id:operation.id,parentId:operation.parentId,name:operation.name});
+  else{
+   const folder=result.folders.find(f=>f.id===operation.id);check(folder,'This folder is unavailable.');
+   if(operation.type==='renameFolder')folder.name=operation.name;
+   if(operation.type==='moveFolder')folder.parentId=operation.parentId;
+   if(operation.type==='deleteFolder'){
+    check(!result.folders.some(f=>f.parentId===folder.id) && !Object.values(result.placements).includes(folder.id),'Move the sets and subfolders out before deleting this folder.');
+    result.folders=result.folders.filter(f=>f.id!==folder.id);
+   }
+  }
+  return validate(result);
+ }
+ const equal = (a,b) => JSON.stringify(validate(a))===JSON.stringify(validate(b));
+ return {empty,validate,apply,path,equal};
+})();
+if(typeof module==='object' && module.exports)module.exports=Library;
+
+function librarySetId(list){return Dictation.canonicalPackId(list.packId) || list.id;}
+function emptyLibraryState(){return {v:1,snapshot:Library.empty(),revision:null,authority:'local',pendingPlacements:[]};}
+function cleanLibraryState(value){
+ if(value===undefined)return emptyLibraryState();
+ try{
+  if(!value || typeof value!=='object' || Array.isArray(value) || Object.keys(value).some(k=>!['v','snapshot','revision','authority','pendingPlacements'].includes(k)) || value.v!==1 || !['local','server','restored'].includes(value.authority) || (value.revision!==null && (!Number.isSafeInteger(value.revision) || value.revision<0)) || (value.authority==='server')!==(value.revision!==null) || !Array.isArray(value.pendingPlacements))throw Error();
+  const seen=new Set(),pendingPlacements=value.pendingPlacements.map(p=>{
+   if(!p || Object.keys(p).length!==2 || typeof p.localId!=='string' || !p.localId || seen.has(p.localId) || !(p.folderId===null || typeof p.folderId==='string'))throw Error();seen.add(p.localId);return {localId:p.localId,folderId:p.folderId};
+  });
+  return {v:1,snapshot:Library.validate(value.snapshot),revision:value.revision,authority:value.authority,pendingPlacements};
+ }catch{const error=Error('Saved folder organization needs recovery.');error.libraryState=true;throw error;}
+}
+
 const MAX_IMPORT = 64 * 1024 * 1024;
 let storageIssue = '';
 const LEGACY_BACKUP_KEY = 'spell.state.v1.backup';
@@ -4908,7 +4979,16 @@ function loadState() {
   if (!text) return blank();
   const original = JSON.parse(text);
   if (!original || ![0, 1, 2].includes(original.v)) throw Error('Unsupported saved state.');
-  const migrated = clean(original);
+  let migrated;
+  try { migrated = clean(original); }
+  catch(error) {
+   if(!error.libraryState)throw error;
+   const recoveryKey=KEY+'.library.recovery.'+Date.now();
+   try { localStorage.setItem(recoveryKey,text); }
+   catch { storageOK=false; storageIssue='Folder recovery could not save a copy. Original browser data is preserved; export your sets before clearing storage.'; }
+   const repaired={...original};delete repaired.library;migrated=clean(repaired);
+   if(storageOK)storageIssue='Folder organization was damaged. Original data is saved under '+recoveryKey+'. Reload saved folders after signing in.';
+  }
   if (original.v < 2) {
    const verified = clean(JSON.parse(JSON.stringify(migrated)));
    if (JSON.stringify(verified) !== JSON.stringify(migrated)) {
@@ -9322,7 +9402,7 @@ function diff(a,b){
  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)d[i][j]=a[i]===b[j]?d[i+1][j+1]+1:Math.max(d[i+1][j],d[i][j+1]);
  const x=[],y=[];let i=0,j=0;while(i<n||j<m){if(i<n&&j<m&&a[i]===b[j]){x.push({c:a[i],k:''});y.push({c:b[j],k:''});i++;j++;}else if(i<n&&(j===m||d[i+1][j]>=d[i][j+1])){x.push({c:a[i++],k:'wrong'});y.push({c:'·',k:''});}else{x.push({c:'·',k:''});y.push({c:b[j++],k:'right'});}}return{x,y};
 }
-function blank(){return {v:2,lists:[],settings:{...D,selected:dictionary()},progress:dictionary(),history:dictionary(),learning:dictionary(),learningHistory:[],familiar:dictionary(),learningSession:null,session:null};}
+function blank(){return {v:2,library:emptyLibraryState(),lists:[],settings:{...D,selected:dictionary()},progress:dictionary(),history:dictionary(),learning:dictionary(),learningHistory:[],familiar:dictionary(),learningSession:null,session:null};}
 function clamp(v,a,b,f){v=Number(v);return Number.isFinite(v)?Math.max(a,Math.min(b,Math.round(v))):f;}
 function listOK(l){return !!l&&typeof l.id==='string'&&!!l.id.trim()&&typeof l.name==='string'&&Array.isArray(l.words)&&l.words.every(w=>typeof w==='string')&&(!l.defs||(typeof l.defs==='object'&&!Array.isArray(l.defs)&&Object.values(l.defs).every(v=>typeof v==='string')));}
 function sessionOK(s){if(!s||s.v!==1||typeof s.listId!=='string'||!Array.isArray(s.words)||!s.words.length||new Set(s.words).size!==s.words.length||!Array.isArray(s.queue)||!s.perWord||!Array.isArray(s.log)||s.practiceOrder!==undefined&&!PracticeOrder.valid(s.practiceOrder)||!Number.isInteger(s.round)||s.round<1||!['prompt','feedback','retype','paused','done'].includes(s.phase))return false;const set=new Set(s.words);return s.words.every(w=>typeof w==='string'&&s.perWord[w]&&typeof s.perWord[w]==='object')&&s.queue.every(w=>set.has(w))&&(s.phase==='done'?!s.current||set.has(s.current):set.has(s.current));}
@@ -9330,6 +9410,8 @@ function clean(raw){
  const s=blank();if(!raw||typeof raw!=='object')return s;
  s.lists=Array.isArray(raw.lists)?raw.lists.filter(listOK).map(l=>({id:l.id,name:l.name,words:wordsUnique(l.words),defs:dictionary(l.defs),updatedAt:l.updatedAt||now(),...listMetadata(l)})):[];
  if(![0,1,2].includes(raw.v))return s;
+ s.library=cleanLibraryState(raw.library);
+ for(const pending of s.library.pendingPlacements)if(!s.lists.some(l=>l.id===pending.localId)){const error=Error("Saved folder placement refers to a missing set.");error.libraryState=true;throw error;}
  const x=raw.settings||{};s.settings={roundSize:clamp(x.roundSize,1,20,7),retypeOnMiss:x.retypeOnMiss!==false,autoAdvanceMs:clamp(x.autoAdvanceMs,0,5000,600),feedbackMs:clamp(x.feedbackMs,300,10000,1800),voiceURI:typeof x.voiceURI==='string'?x.voiceURI:'',rate:Math.max(.5,Math.min(1.2,Number(x.rate)||.85)),allowVariants:x.allowVariants===true,vocabularyAutoplay:x.vocabularyAutoplay!==false,selected:dictionary(x.selected)};
  if(raw.progress&&typeof raw.progress==='object')for(const[k,v]of Object.entries(raw.progress))if(v&&v.words&&typeof v.words==='object')s.progress[k]={words:dictionary(v.words)};
  if(raw.history&&typeof raw.history==='object')for(const[k,v]of Object.entries(raw.history))if(v&&Array.isArray(v.sessions))s.history[k]={sessions:v.sessions.slice(-10)};

@@ -28,7 +28,7 @@ function diff(a,b){
  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)d[i][j]=a[i]===b[j]?d[i+1][j+1]+1:Math.max(d[i+1][j],d[i][j+1]);
  const x=[],y=[];let i=0,j=0;while(i<n||j<m){if(i<n&&j<m&&a[i]===b[j]){x.push({c:a[i],k:''});y.push({c:b[j],k:''});i++;j++;}else if(i<n&&(j===m||d[i+1][j]>=d[i][j+1])){x.push({c:a[i++],k:'wrong'});y.push({c:'·',k:''});}else{x.push({c:'·',k:''});y.push({c:b[j++],k:'right'});}}return{x,y};
 }
-function blank(){return {v:2,lists:[],settings:{...D,selected:dictionary()},progress:dictionary(),history:dictionary(),learning:dictionary(),learningHistory:[],familiar:dictionary(),learningSession:null,session:null};}
+function blank(){return {v:2,library:emptyLibraryState(),lists:[],settings:{...D,selected:dictionary()},progress:dictionary(),history:dictionary(),learning:dictionary(),learningHistory:[],familiar:dictionary(),learningSession:null,session:null};}
 function clamp(v,a,b,f){v=Number(v);return Number.isFinite(v)?Math.max(a,Math.min(b,Math.round(v))):f;}
 function listOK(l){return !!l&&typeof l.id==='string'&&!!l.id.trim()&&typeof l.name==='string'&&Array.isArray(l.words)&&l.words.every(w=>typeof w==='string')&&(!l.defs||(typeof l.defs==='object'&&!Array.isArray(l.defs)&&Object.values(l.defs).every(v=>typeof v==='string')));}
 function sessionOK(s){if(!s||s.v!==1||typeof s.listId!=='string'||!Array.isArray(s.words)||!s.words.length||new Set(s.words).size!==s.words.length||!Array.isArray(s.queue)||!s.perWord||!Array.isArray(s.log)||s.practiceOrder!==undefined&&!PracticeOrder.valid(s.practiceOrder)||!Number.isInteger(s.round)||s.round<1||!['prompt','feedback','retype','paused','done'].includes(s.phase))return false;const set=new Set(s.words);return s.words.every(w=>typeof w==='string'&&s.perWord[w]&&typeof s.perWord[w]==='object')&&s.queue.every(w=>set.has(w))&&(s.phase==='done'?!s.current||set.has(s.current):set.has(s.current));}
@@ -36,6 +36,8 @@ function clean(raw){
  const s=blank();if(!raw||typeof raw!=='object')return s;
  s.lists=Array.isArray(raw.lists)?raw.lists.filter(listOK).map(l=>({id:l.id,name:l.name,words:wordsUnique(l.words),defs:dictionary(l.defs),updatedAt:l.updatedAt||now(),...listMetadata(l)})):[];
  if(![0,1,2].includes(raw.v))return s;
+ s.library=cleanLibraryState(raw.library);
+ for(const pending of s.library.pendingPlacements)if(!s.lists.some(l=>l.id===pending.localId)){const error=Error("Saved folder placement refers to a missing set.");error.libraryState=true;throw error;}
  const x=raw.settings||{};s.settings={roundSize:clamp(x.roundSize,1,20,7),retypeOnMiss:x.retypeOnMiss!==false,autoAdvanceMs:clamp(x.autoAdvanceMs,0,5000,600),feedbackMs:clamp(x.feedbackMs,300,10000,1800),voiceURI:typeof x.voiceURI==='string'?x.voiceURI:'',rate:Math.max(.5,Math.min(1.2,Number(x.rate)||.85)),allowVariants:x.allowVariants===true,vocabularyAutoplay:x.vocabularyAutoplay!==false,selected:dictionary(x.selected)};
  if(raw.progress&&typeof raw.progress==='object')for(const[k,v]of Object.entries(raw.progress))if(v&&v.words&&typeof v.words==='object')s.progress[k]={words:dictionary(v.words)};
  if(raw.history&&typeof raw.history==='object')for(const[k,v]of Object.entries(raw.history))if(v&&Array.isArray(v.sessions))s.history[k]={sessions:v.sessions.slice(-10)};

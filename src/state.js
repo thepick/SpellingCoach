@@ -42,7 +42,16 @@ function loadState() {
   if (!text) return blank();
   const original = JSON.parse(text);
   if (!original || ![0, 1, 2].includes(original.v)) throw Error('Unsupported saved state.');
-  const migrated = clean(original);
+  let migrated;
+  try { migrated = clean(original); }
+  catch(error) {
+   if(!error.libraryState)throw error;
+   const recoveryKey=KEY+'.library.recovery.'+Date.now();
+   try { localStorage.setItem(recoveryKey,text); }
+   catch { storageOK=false; storageIssue='Folder recovery could not save a copy. Original browser data is preserved; export your sets before clearing storage.'; }
+   const repaired={...original};delete repaired.library;migrated=clean(repaired);
+   if(storageOK)storageIssue='Folder organization was damaged. Original data is saved under '+recoveryKey+'. Reload saved folders after signing in.';
+  }
   if (original.v < 2) {
    const verified = clean(JSON.parse(JSON.stringify(migrated)));
    if (JSON.stringify(verified) !== JSON.stringify(migrated)) {
