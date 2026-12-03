@@ -54,7 +54,7 @@ async function putLibrarySnapshot(scope,candidate,expectedRevision){
   if(error.status && error.status!==409)throw error;
   let current;
   try{current=libraryResponse(await service('/teacher/library',{root:scope.root,token:scope.token}));}
-  catch{throw Error('Could not confirm the folder change. Reconnect and check before retrying.');}
+  catch{scope.runtime.ready=false;throw Error('Could not confirm the folder change. Reconnect and check before retrying.');}
   if(!libraryActive(scope))return null;
   if(Library.equal(current.library,candidate))return current;
   if(state.library.authority==='restored')scope.runtime.restoredServer=current;else adoptLibrary(current);
@@ -118,5 +118,102 @@ async function selectLibrarySet(localId){
 function initLibraryUI(){
  if(entryPage==='student')return;
  window.addEventListener('focus',()=>{if(document.visibilityState!=='hidden' && !libraryRuntime.proposal && !libraryRuntime.busy)void loadTeacherLibrary();});
+ $('library-search').oninput=()=>{libraryRuntime.query=$('library-search').value;libraryRuntime.checkedLocalIds.clear();renderLibrary();};
+ $('library-new-folder').onclick=()=>openLibraryFolder();
+ $('library-reload').onclick=()=>void loadTeacherLibrary();
+ $('library-move-selected').onclick=()=>openLibraryMove({type:'sets',localIds:[...libraryRuntime.checkedLocalIds]});
+ $('library-retry').onclick=async()=>{const op=libraryRuntime.proposal;if(!op)return;if(!libraryRuntime.ready && !libraryStandalone())await loadTeacherLibrary();if(await saveTeacherLibrary(op)){libraryRuntime.checkedLocalIds.clear();renderLibrary();}};
+ $('library-dismiss').onclick=()=>{libraryRuntime.proposal=null;libraryMessage('Unfinished folder change dismissed.');renderLibrary();};
+ $('library-folder-cancel').onclick=()=>$('library-folder-dialog').close();
+ $('library-folder-dialog').addEventListener('close',()=>{if(libraryRuntime.opener?.isConnected)libraryRuntime.opener.focus();});
+ $('library-move-cancel').onclick=()=>$('library-move-dialog').close();
+ $('library-move-dialog').addEventListener('close',()=>{if(libraryRuntime.opener?.isConnected)libraryRuntime.opener.focus();});
+ $('library-folder-form').onsubmit=async event=>{
+  event.preventDefault();const runtime=libraryRuntime,draft=runtime.folderDraft;if(!draft)return;
+  const operation=draft.id?{type:'renameFolder',id:draft.id,name:$('library-folder-name').value}:{type:'createFolder',id:'f_'+newListId(),parentId:draft.parentId,name:$('library-folder-name').value};
+  $('library-folder-error').textContent='';
+  if(!await saveTeacherLibrary(operation)){if(runtime===libraryRuntime)$('library-folder-error').textContent=runtime.message;return;}
+  if(runtime!==libraryRuntime)return;$('library-folder-dialog').close();
+  if(draft.fromMove){openLibraryMove(runtime.moveTarget);$('library-move-destination').value=operation.id;}
+  else $('library-search').focus();
+ };
+ $('library-move-new').onclick=()=>{$('library-move-dialog').close();openLibraryFolder(null,null,true);};
+ $('library-move-form').onsubmit=async event=>{
+  event.preventDefault();const runtime=libraryRuntime,target=runtime.moveTarget;if(!target)return;const destination=$('library-move-destination').value || null;
+  const lists=target.type==='sets'?state.lists.filter(l=>target.localIds.includes(l.id)):[];
+  let saved=false;
+  if(target.type==='sets'){
+   if(!libraryStandalone() && lists.some(l=>!l.remoteVersion || l.remoteConflict)){libraryMessage('Save these sets privately before moving them. Use Retry beside any pending set.');}
+   else saved=await saveTeacherLibrary({type:'moveSets',setIds:lists.map(librarySetId),folderId:destination});
+  }else saved=await saveTeacherLibrary({type:'moveFolder',id:target.id,parentId:destination});
+  if(runtime!==libraryRuntime)return;
+  if(saved){const ids=new Set(lists.map(l=>l.id));state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>!ids.has(p.localId));save();runtime.checkedLocalIds.clear();$('library-move-dialog').close();renderLibrary();$('library-search').focus();}
+  else $('library-move-error').textContent=runtime.message;
+ };
+ $('library-save-restored').onclick=()=>void reviewRestoredLibrary();
+ $('library-use-server').onclick=async()=>{
+  const scope=libraryScope();if(!confirm('Use saved server folders instead of this restored organization? A recovery copy will be kept on this device.'))return;
+  try{const response=libraryResponse(await service('/teacher/library',{root:scope.root,token:scope.token}));if(!libraryActive(scope))return;localStorage.setItem(KEY+'.library.restore-recovery.'+Date.now(),JSON.stringify(state.library));adoptLibrary(response);libraryMessage('Using saved server folders.');renderLibrary();}catch(error){if(libraryActive(scope))libraryMessage(error.message);}
+ };
 }
-function renderLibrary(){}
+function libraryLabel(list){const folderId=state.library.snapshot.placements[librarySetId(list)];return [...(folderId?Library.path(state.library.snapshot,folderId).map(f=>f.name):[]),list.name].join(' › ');}
+function libraryViewRows(){
+ const runtime=libraryRuntime,snapshot=state.library.snapshot,query=runtime.query.normalize('NFC').trim().toLowerCase();
+ const matches=name=>!query || name.normalize('NFC').toLowerCase().includes(query);
+ const folders=snapshot.folders.filter(f=>matches(f.name) && (query || runtime.view==='folder' && f.parentId===runtime.folderId));
+ const lists=state.lists.filter(l=>matches(l.name) && (query || runtime.view==='all' || runtime.view==='unfiled' && !snapshot.placements[librarySetId(l)] || runtime.view==='folder' && (snapshot.placements[librarySetId(l)] || null)===runtime.folderId));
+ const collator=new Intl.Collator('en',{numeric:true,sensitivity:'base'}),compare=(a,b)=>collator.compare(a.name,b.name) || (a.id<b.id?-1:a.id>b.id?1:0);
+ return {folders:folders.sort(compare),lists:lists.sort(compare)};
+}
+function libraryNode(tag,text,className){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;}
+function libraryButton(text,action,disabled=false){const button=libraryNode('button',text,'ghost small');button.type='button';button.onclick=action;button.disabled=disabled;return button;}
+function navigateLibrary(folderId=null,view='folder'){
+ libraryRuntime.folderId=folderId;libraryRuntime.view=view;libraryRuntime.query='';libraryRuntime.checkedLocalIds.clear();$('library-search').value='';renderLibrary();
+}
+function renderLibrary(){
+ const region=$('library-browser');if(!region)return;region.hidden=!libraryEnabled();if(region.hidden)return;
+ const runtime=libraryRuntime,snapshot=state.library.snapshot;
+ const mutable=!runtime.busy && (libraryStandalone() || runtime.ready && state.library.authority==='server');
+ $('library-new-folder').disabled=!mutable;$('library-move-selected').disabled=!mutable || !runtime.checkedLocalIds.size;
+ $('library-move-selected').textContent='Move selected'+(runtime.checkedLocalIds.size?' ('+runtime.checkedLocalIds.size+')':'');
+ $('library-reload').hidden=libraryStandalone();$('library-reload').disabled=!!runtime.busy;
+ $('library-retry').hidden=!runtime.proposal;$('library-retry').disabled=!!runtime.busy;$('library-dismiss').hidden=!runtime.proposal;
+ $('library-save-restored').hidden=state.library.authority!=='restored' || libraryStandalone();$('library-save-restored').disabled=!!runtime.busy;
+ $('library-use-server').hidden=state.library.authority!=='restored' || libraryStandalone();
+ const nav=$('library-navigation');nav.replaceChildren();
+ for(const [label,view] of [['My sets','folder'],['All sets','all'],['Unfiled','unfiled']]){const button=libraryButton(label,()=>navigateLibrary(null,view));button.setAttribute('aria-current',runtime.view===view && runtime.folderId===null?'page':'false');nav.append(button);}
+ const crumbs=$('library-breadcrumbs');crumbs.replaceChildren();crumbs.append(libraryButton('My sets',()=>navigateLibrary()));
+ if(runtime.view==='folder' && runtime.folderId){
+  try{for(const folder of Library.path(snapshot,runtime.folderId)){crumbs.append(libraryNode('span','›'));crumbs.append(libraryButton(folder.name,()=>navigateLibrary(folder.id)));}}
+  catch{runtime.folderId=null;}
+ }else if(runtime.view!=='folder')crumbs.append(libraryNode('span','› '+(runtime.view==='all'?'All sets':'Unfiled')));
+ const host=$('library-items');host.replaceChildren();const rows=libraryViewRows();
+ for(const folder of rows.folders){
+  const row=libraryNode('li',undefined,'library-row'),name=libraryButton(folder.name,()=>{navigateLibrary(folder.id);$('library-search').focus();});name.className='library-item-name ghost';row.append(name);
+  const summary=libraryNode('details',undefined,'library-actions'),label=libraryNode('summary','Actions');summary.append(label);
+  summary.append(libraryButton('Rename',()=>openLibraryFolder(folder.id),!mutable),libraryButton('Move',()=>openLibraryMove({type:'folder',id:folder.id}),!mutable),libraryButton('Delete',async()=>{if(confirm('Delete empty folder “'+folder.name+'”? Sets are never deleted by this action.') && await saveTeacherLibrary({type:'deleteFolder',id:folder.id}))$('library-search').focus();},!mutable));
+  if(runtime.query)row.append(libraryNode('span',Library.path(snapshot,folder.id).map(f=>f.name).join(' › '),'hint library-path'));
+  row.append(summary);host.append(row);
+ }
+ for(const list of rows.lists){
+  const row=libraryNode('li',undefined,'library-row'),checkbox=libraryNode('input');checkbox.type='checkbox';checkbox.checked=runtime.checkedLocalIds.has(list.id);checkbox.setAttribute('aria-label','Select set '+libraryLabel(list));checkbox.onchange=()=>{checkbox.checked?runtime.checkedLocalIds.add(list.id):runtime.checkedLocalIds.delete(list.id);renderLibrary();};
+  const button=libraryButton(list.name,async()=>{if(await selectLibrarySet(list.id)){runtime.folderId=snapshot.placements[librarySetId(list)] || null;runtime.view='folder';runtime.query='';$('library-search').value='';renderLibrary();}});button.className='library-item-name ghost';
+  row.append(checkbox,button);if(runtime.query || runtime.view==='all')row.append(libraryNode('span',libraryLabel(list),'hint library-path'));if(list.id===listId)row.append(libraryNode('span','Open set','hint'));
+  row.append(libraryButton('Move',()=>openLibraryMove({type:'sets',localIds:[list.id]}),!mutable));host.append(row);
+ }
+ if(!rows.folders.length && !rows.lists.length)host.append(libraryNode('li',runtime.query?'No sets or folders match your search.':state.lists.length || snapshot.folders.length?'This folder is empty. Create a set, import one, or move sets here.':'Create a set or import your first lesson.','hint library-empty'));
+ const pending=$('library-pending');pending.replaceChildren();
+ for(const intent of state.library.pendingPlacements){const list=state.lists.find(l=>l.id===intent.localId);if(!list)continue;const row=libraryNode('div',undefined,'library-pending-row');row.append(libraryNode('span',list.name+': folder placement needs retry.'));
+  row.append(libraryButton('Retry',()=>void finishCreatedSet(list,intent.folderId),!!runtime.busy),libraryButton('Choose folder',()=>openLibraryMove({type:'sets',localIds:[list.id]}),!mutable));pending.append(row);}
+ $('library-status').textContent=runtime.busy?'Saving or loading folders…':runtime.message || (libraryStandalone()?'Folders are saved on this device.':!runtime.ready?'Loading saved folders…':'Folders are private to your teacher account.');
+}
+function openLibraryFolder(id=null,parentId=libraryDestination(),fromMove=false){
+ const folder=id && state.library.snapshot.folders.find(f=>f.id===id);libraryRuntime.folderDraft={id,parentId,fromMove};libraryRuntime.opener=document.activeElement;
+ $('library-folder-title').textContent=id?'Rename folder':'New folder';$('library-folder-name').value=folder?.name || '';$('library-folder-error').textContent='';$('library-folder-dialog').showModal();$('library-folder-name').focus();
+}
+function openLibraryMove(target){
+ libraryRuntime.moveTarget=target;libraryRuntime.opener=document.activeElement;const select=$('library-move-destination');select.replaceChildren();
+ const root=libraryNode('option','My sets');root.value='';select.append(root);
+ for(const folder of state.library.snapshot.folders){const option=libraryNode('option',Library.path(state.library.snapshot,folder.id).map(f=>f.name).join(' › '));option.value=folder.id;option.disabled=target.type==='folder' && Library.path(state.library.snapshot,folder.id).some(f=>f.id===target.id);select.append(option);}
+ select.value=libraryDestination() || '';if(select.selectedOptions?.[0]?.disabled)select.value='';$('library-move-error').textContent='';$('library-move-title').textContent=target.type==='folder'?'Move folder':'Move selected sets';$('library-move-dialog').showModal();select.focus();
+}

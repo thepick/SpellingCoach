@@ -110,7 +110,7 @@ function end(){clearTimeout(timer);finish(true);}
 function textDiff(d){return'<div>'+d.x.map(x=>'<span class="'+x.k+'">'+esc(x.c)+'</span>').join('')+'</div><div>'+d.y.map(x=>'<span class="'+x.k+'">'+esc(x.c)+'</span>').join('')+'</div>';}
 function renderSetup(){
  const sel=$('list-select');sel.innerHTML='';
- if(!state.lists.length){sel.add(new Option('No saved lists',''));listId='';}else{state.lists.forEach(l=>sel.add(new Option(l.name,l.id)));if(!state.lists.some(l=>l.id===listId))listId=state.lists[0].id;sel.value=listId;}
+ if(!state.lists.length){sel.add(new Option('No saved lists',''));listId='';}else{if(typeof libraryEnabled==='function' && libraryEnabled())sel.add(new Option('Choose a set',''));state.lists.forEach(l=>sel.add(new Option(typeof libraryEnabled==='function' && libraryEnabled()?libraryLabel(l):l.name,l.id)));if(!state.lists.some(l=>l.id===listId))listId=typeof libraryEnabled==='function' && libraryEnabled()?'':state.lists[0].id;sel.value=listId;}
  const l=selectedList();$('setup-intro').textContent=state.lists.length?(entryPage==='teacher'?'Choose a set, check its words and vocabulary, then share it with students.':'Choose a word list and select the words you want to practice.'):'Create a list to get started. Give it a name and add one word or phrase per line.';$('list-actions-help').hidden=!!l;
  ['edit-list','delete-list','reset-progress','shuffle-words','select-all','select-none','select-next-group'].forEach(id=>$(id).disabled=!l);
  $('shuffle-words').disabled=!l||l.words.length<2||!!l.remoteConflict;
@@ -119,6 +119,7 @@ function renderSetup(){
  if(l){const chosen=new Set(selectedWords());l.words.forEach(w=>{const label=document.createElement('label');label.className='chip';const cb=document.createElement('input');cb.type='checkbox';cb.checked=chosen.has(w);cb.setAttribute('aria-label','Include '+w);cb.onchange=()=>{const a=selectedWords();state.settings.selected[l.id]=l.words.filter(x=>x===w?cb.checked:a.includes(x));save();countSelected();};const span=document.createElement('span');span.textContent=w;label.append(cb,span);host.append(label);});}
  else host.innerHTML='<span class="hint">Create or import a list to begin.</span>';
  countSelected();loadSettings();queueVocabulary();
+ if(typeof renderLibrary==='function')renderLibrary();
 }
 function countSelected(){
  const l=selectedList(),selection=selectedWords(),n=selection.length;
@@ -240,7 +241,7 @@ $('theme-select').onchange=event=>themePreference.set(event.target.value);
 renderTheme();
 
 function settingsChanged(){state.settings.roundSize=clamp($('round-size').value,1,20,7);state.settings.retypeOnMiss=$('retype-toggle').checked;state.settings.autoAdvanceMs=clamp($('auto-advance').value,0,5000,600);state.settings.feedbackMs=clamp($('feedback-delay').value,300,10000,1800);state.settings.voiceURI=$('voice-select').value;state.settings.rate=Math.max(.5,Math.min(1.2,Number($('speech-rate').value)||.85));state.settings.allowVariants=$('allow-variants').checked;save();}
-$('list-select').onchange=()=>{listId=$('list-select').value;renderSetup();status('');};
+$('list-select').onchange=async()=>{if(typeof libraryEnabled==='function' && libraryEnabled())await selectLibrarySet($('list-select').value);else{listId=$('list-select').value;renderSetup();status('');}};
 let listDraft=null,importRequest=0;
 function draftWords(){return wordsUnique($('create-list-words').value.split(/\r?\n/));}
 function draftDefinitions(ws){const defs=dictionary();ws.forEach(w=>{if(listDraft.defs[w])defs[w]=listDraft.defs[w];});return defs;}

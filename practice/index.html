@@ -454,6 +454,14 @@ details > summary { cursor: pointer; }
  .audio-term-line button:not(.audio-edit) { grid-column: 2; }
 }
 
+.library-browser{margin:8px 0 24px;padding:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.library-layout{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;margin-top:12px}.library-content{min-width:0}
+#library-navigation{display:flex;flex-direction:column;align-items:stretch;gap:4px}#library-navigation button{text-align:left}#library-navigation [aria-current=page]{background:var(--accentbg);color:var(--accent);font-weight:700}
+.library-breadcrumbs{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-bottom:8px}.library-breadcrumbs button{max-width:100%;overflow-wrap:anywhere;text-align:left}
+.library-items{list-style:none;margin:12px 0 0;padding:0;max-height:380px;overflow:auto}.library-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 2px;border-bottom:1px solid var(--line)}
+.library-row>input{flex:none}.library-item-name{flex:1;min-width:100px;overflow-wrap:anywhere;text-align:left;font-weight:600}.library-path{flex-basis:100%;overflow-wrap:anywhere;margin-left:8px}.library-actions{position:relative}.library-actions summary{cursor:pointer;padding:8px}.library-actions[open]{display:flex;flex-wrap:wrap}.library-empty{padding:16px 4px}.library-pending-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.library-pending-row>span{flex:1;min-width:160px;overflow-wrap:anywhere}
+@media(max-width:720px){.library-layout{grid-template-columns:minmax(0,1fr);gap:8px}#library-navigation{flex-direction:row;flex-wrap:wrap}.library-browser>.between{align-items:flex-start}.library-browser h2{margin-bottom:8px}.library-row button{min-height:42px}}
+
 </style></head><body data-entry="student">
 <div class="app"><header class="topbar"><div class="brand"><img class="brand-icon" src="data:image/x-icon;base64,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" width="32" height="32" alt=""><span>WordLab</span></div><label class="theme-control" for="theme-select"><span>Theme</span><select id="theme-select"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><div id="storage-warning" class="notice" hidden role="status">Your progress will not be saved in this browser.</div></header><main><p id="local-preview-notice" class="notice" role="status" hidden>Draft preview uses this device’s voice. Use recording previews in the teacher workspace to check Paul. This preview makes no AI requests.</p>
 <section id="teacher-signin-screen" class="screen panel" hidden aria-labelledby="teacher-signin-title">
@@ -468,6 +476,16 @@ details > summary { cursor: pointer; }
 </section>
 <section id="resume-screen" class="screen resume panel" hidden><h1>Continue your session?</h1><p class="subhead">An unfinished session is saved in this browser.</p><div class="actions"><button id="resume-button">Resume session</button><button id="end-saved-button" class="secondary">End session</button></div></section>
 <section id="setup-screen" class="screen panel" hidden><div class="row between setup-heading"><div><h1 id="setup-title" tabindex="-1">Spelling &amp; vocabulary</h1><p id="setup-intro" class="subhead">Create a list to get started. Give it a name and add one word or phrase per line.</p></div><div class="actions"><button id="open-tools" class="secondary">Tools</button><button id="teacher-workspace-logout" type="button" class="ghost" hidden>Sign out</button></div></div><div id="setup-status" class="status" role="status" aria-live="polite"></div>
+<section id="library-browser" class="library-browser" aria-label="My sets and folders" hidden>
+ <div class="row between"><h2>My sets</h2><div class="actions"><button id="library-new-folder" type="button" class="secondary small">New folder</button><button id="library-move-selected" type="button" class="secondary small" disabled>Move selected</button><button id="library-reload" type="button" class="ghost small">Reload folders</button></div></div>
+ <div class="library-layout"><nav id="library-navigation" aria-label="Library views"></nav><div class="library-content">
+ <nav id="library-breadcrumbs" class="library-breadcrumbs" aria-label="Folder path"></nav>
+ <label class="sr" for="library-search">Search all sets and folders</label><input id="library-search" type="search" placeholder="Search sets and folders" autocomplete="off">
+ <ul id="library-items" class="library-items" aria-label="Sets and subfolders"></ul></div></div>
+ <p id="library-status" class="status" role="status" aria-live="polite"></p>
+ <div class="actions"><button id="library-retry" type="button" class="secondary small" hidden>Retry folder change</button><button id="library-dismiss" type="button" class="ghost small" hidden>Dismiss change</button><button id="library-save-restored" type="button" class="secondary small" hidden>Save restored organization to this account</button><button id="library-use-server" type="button" class="ghost small" hidden>Use server organization</button></div>
+ <div id="library-pending" class="stack" aria-label="Sets needing folder placement"></div>
+</section>
 <div class="grid"><div class="stack"><div><label id="setup-list-label" for="list-select">Word list</label><select id="list-select"></select></div><div class="actions"><button id="import-terms" type="button" class="secondary">Import Set</button><button id="export-set" type="button" class="secondary">Export Set</button><button id="new-list">Create a word list</button><button id="edit-list" class="secondary small">Edit list</button><details id="set-more-actions"><summary>More set actions</summary><div class="actions"><button id="delete-list" class="danger small">Delete</button></div></details><button id="reset-progress" class="ghost small">Reset progress</button></div><div class="actions"><button id="sample-pack" type="button" class="ghost small">Try the sample list</button><button id="open-vocabulary" type="button" class="secondary small" disabled>Vocabulary content</button><button id="open-report" type="button" class="ghost small" disabled>Learning progress</button></div><p id="list-actions-help" class="hint">Create or import a list first. List actions become available afterward.</p>
 
 </div>
@@ -544,7 +562,7 @@ details > summary { cursor: pointer; }
    <div><label for="speech-rate">Local playback speed <span id="rate-label">0.85</span></label><input id="speech-rate" aria-describedby="device-rate-help" type="range" min="0.5" max="1.2" step="0.05"><div id="device-rate-help" class="hint">Changes device speech and recordings saved on this device, including local Paul clips. Use Listen slowly for shared recordings.</div></div>
   </div><div class="actions"><button id="preview-voice" class="ghost small">Preview device voice</button></div></div><div class="actions"><a id="offline-download" href="WordLab%20v0.2.0.html" download>Download offline app</a></div>
  </details>
- <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build b5d408089f75</span></div><button id="done-tools">Close</button></div>
+ <div class="row between tools-footer"><div><p id="tools-save-help" class="hint">Local practice settings save automatically. API keys have their own Save button.</p><span id="tools-version" class="hint">WordLab v0.2.0</span><span id="release-build" class="hint">Build af9efddd6422</span></div><button id="done-tools">Close</button></div>
 </div></dialog><dialog id="create-list-dialog" class="tools-dialog create-list-dialog" aria-labelledby="create-list-title"><form id="create-list-form" class="tools-panel create-list-form"><div class="tools-heading"><h1 id="create-list-title">Create a word list</h1><p id="create-list-intro" class="subhead">Give your list a name, then add or import the words to practice.</p></div><div class="stack"><div><label for="create-list-name">Name</label><input id="create-list-name" type="text" maxlength="80" autocomplete="off" placeholder="For example, Week 3 spelling" required autofocus></div><div id="create-list-grade-field"><label for="create-list-grade">Grade preset for this new set</label><select id="create-list-grade"><option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5" selected>Grade 5</option><option value="6">Grade 6</option><option value="7">Grade 7</option><option value="8">Grade 8</option><option value="9">Grade 9</option><option value="10">Grade 10</option><option value="11">Grade 11</option><option value="12">Grade 12</option></select><p class="hint">Copies your grade defaults into this set. You can adjust them in Prepare &amp; share.</p></div><div><label for="create-list-words">Words or phrases</label><textarea id="create-list-words" spellcheck="false" placeholder="because&#10;different&#10;important" aria-describedby="create-list-help" required></textarea><div id="create-list-help" class="hint">Enter up to 200 words or phrases, one per line. Repeated words are removed.</div></div></div><details id="word-list-upload" hidden>
  <summary>Upload word list</summary>
  <div class="stack">
@@ -740,6 +758,17 @@ details > summary { cursor: pointer; }
 </section>
 <dialog id="set-export-dialog" class="tools-dialog" aria-labelledby="set-export-title"><form id="set-export-form" class="tools-panel stack"><div class="row between"><h2 id="set-export-title">Export Set</h2><button id="set-export-close" type="button" class="ghost">Close</button></div><fieldset class="transfer-components"><legend>Include</legend><label class="checkline"><input id="set-export-terms" type="checkbox" checked> Terms &amp; definitions</label><label class="checkline"><input id="set-export-audio" type="checkbox" checked> Audio</label><label class="checkline"><input id="set-export-images" type="checkbox" checked> Images</label></fieldset><p class="hint">Audio and images can be imported into a matching existing set. Include terms and definitions to create a new set. Only existing recordings are exported; no paid audio is generated.</p><button id="set-export-save" type="submit">Export Set</button><p id="set-export-status" class="status" role="status"></p></form></dialog>
 <dialog id="image-viewer" class="image-viewer" aria-labelledby="image-viewer-title"><div class="row between"><h2 id="image-viewer-title">Vocabulary image</h2><button id="image-viewer-close" type="button">Close image</button></div><div class="image-viewer-scroll"><img id="image-viewer-image" alt=""></div><p id="image-viewer-credit" class="hint"></p></dialog>
+
+
+<dialog id="library-folder-dialog" class="tools-dialog" aria-labelledby="library-folder-title"><form id="library-folder-form" class="tools-panel">
+ <h2 id="library-folder-title">New folder</h2><label for="library-folder-name">Folder name</label><input id="library-folder-name" required autocomplete="off" aria-describedby="library-folder-error">
+ <p id="library-folder-error" class="status" role="alert"></p><div class="actions"><button type="submit">Save folder</button><button id="library-folder-cancel" type="button" class="secondary">Cancel</button></div>
+</form></dialog>
+<dialog id="library-move-dialog" class="tools-dialog" aria-labelledby="library-move-title"><form id="library-move-form" class="tools-panel">
+ <h2 id="library-move-title">Move selected sets</h2><label for="library-move-destination">Destination</label><select id="library-move-destination"></select>
+ <button id="library-move-new" type="button" class="ghost small">New destination folder</button><p id="library-move-error" class="status" role="alert"></p>
+ <div class="actions"><button type="submit">Move here</button><button id="library-move-cancel" type="button" class="secondary">Cancel</button></div>
+</form></dialog>
 
 <script>
 (function(){
@@ -4978,7 +5007,7 @@ async function putLibrarySnapshot(scope,candidate,expectedRevision){
   if(error.status && error.status!==409)throw error;
   let current;
   try{current=libraryResponse(await service('/teacher/library',{root:scope.root,token:scope.token}));}
-  catch{throw Error('Could not confirm the folder change. Reconnect and check before retrying.');}
+  catch{scope.runtime.ready=false;throw Error('Could not confirm the folder change. Reconnect and check before retrying.');}
   if(!libraryActive(scope))return null;
   if(Library.equal(current.library,candidate))return current;
   if(state.library.authority==='restored')scope.runtime.restoredServer=current;else adoptLibrary(current);
@@ -5042,8 +5071,105 @@ async function selectLibrarySet(localId){
 function initLibraryUI(){
  if(entryPage==='student')return;
  window.addEventListener('focus',()=>{if(document.visibilityState!=='hidden' && !libraryRuntime.proposal && !libraryRuntime.busy)void loadTeacherLibrary();});
+ $('library-search').oninput=()=>{libraryRuntime.query=$('library-search').value;libraryRuntime.checkedLocalIds.clear();renderLibrary();};
+ $('library-new-folder').onclick=()=>openLibraryFolder();
+ $('library-reload').onclick=()=>void loadTeacherLibrary();
+ $('library-move-selected').onclick=()=>openLibraryMove({type:'sets',localIds:[...libraryRuntime.checkedLocalIds]});
+ $('library-retry').onclick=async()=>{const op=libraryRuntime.proposal;if(!op)return;if(!libraryRuntime.ready && !libraryStandalone())await loadTeacherLibrary();if(await saveTeacherLibrary(op)){libraryRuntime.checkedLocalIds.clear();renderLibrary();}};
+ $('library-dismiss').onclick=()=>{libraryRuntime.proposal=null;libraryMessage('Unfinished folder change dismissed.');renderLibrary();};
+ $('library-folder-cancel').onclick=()=>$('library-folder-dialog').close();
+ $('library-folder-dialog').addEventListener('close',()=>{if(libraryRuntime.opener?.isConnected)libraryRuntime.opener.focus();});
+ $('library-move-cancel').onclick=()=>$('library-move-dialog').close();
+ $('library-move-dialog').addEventListener('close',()=>{if(libraryRuntime.opener?.isConnected)libraryRuntime.opener.focus();});
+ $('library-folder-form').onsubmit=async event=>{
+  event.preventDefault();const runtime=libraryRuntime,draft=runtime.folderDraft;if(!draft)return;
+  const operation=draft.id?{type:'renameFolder',id:draft.id,name:$('library-folder-name').value}:{type:'createFolder',id:'f_'+newListId(),parentId:draft.parentId,name:$('library-folder-name').value};
+  $('library-folder-error').textContent='';
+  if(!await saveTeacherLibrary(operation)){if(runtime===libraryRuntime)$('library-folder-error').textContent=runtime.message;return;}
+  if(runtime!==libraryRuntime)return;$('library-folder-dialog').close();
+  if(draft.fromMove){openLibraryMove(runtime.moveTarget);$('library-move-destination').value=operation.id;}
+  else $('library-search').focus();
+ };
+ $('library-move-new').onclick=()=>{$('library-move-dialog').close();openLibraryFolder(null,null,true);};
+ $('library-move-form').onsubmit=async event=>{
+  event.preventDefault();const runtime=libraryRuntime,target=runtime.moveTarget;if(!target)return;const destination=$('library-move-destination').value || null;
+  const lists=target.type==='sets'?state.lists.filter(l=>target.localIds.includes(l.id)):[];
+  let saved=false;
+  if(target.type==='sets'){
+   if(!libraryStandalone() && lists.some(l=>!l.remoteVersion || l.remoteConflict)){libraryMessage('Save these sets privately before moving them. Use Retry beside any pending set.');}
+   else saved=await saveTeacherLibrary({type:'moveSets',setIds:lists.map(librarySetId),folderId:destination});
+  }else saved=await saveTeacherLibrary({type:'moveFolder',id:target.id,parentId:destination});
+  if(runtime!==libraryRuntime)return;
+  if(saved){const ids=new Set(lists.map(l=>l.id));state.library.pendingPlacements=state.library.pendingPlacements.filter(p=>!ids.has(p.localId));save();runtime.checkedLocalIds.clear();$('library-move-dialog').close();renderLibrary();$('library-search').focus();}
+  else $('library-move-error').textContent=runtime.message;
+ };
+ $('library-save-restored').onclick=()=>void reviewRestoredLibrary();
+ $('library-use-server').onclick=async()=>{
+  const scope=libraryScope();if(!confirm('Use saved server folders instead of this restored organization? A recovery copy will be kept on this device.'))return;
+  try{const response=libraryResponse(await service('/teacher/library',{root:scope.root,token:scope.token}));if(!libraryActive(scope))return;localStorage.setItem(KEY+'.library.restore-recovery.'+Date.now(),JSON.stringify(state.library));adoptLibrary(response);libraryMessage('Using saved server folders.');renderLibrary();}catch(error){if(libraryActive(scope))libraryMessage(error.message);}
+ };
 }
-function renderLibrary(){}
+function libraryLabel(list){const folderId=state.library.snapshot.placements[librarySetId(list)];return [...(folderId?Library.path(state.library.snapshot,folderId).map(f=>f.name):[]),list.name].join(' › ');}
+function libraryViewRows(){
+ const runtime=libraryRuntime,snapshot=state.library.snapshot,query=runtime.query.normalize('NFC').trim().toLowerCase();
+ const matches=name=>!query || name.normalize('NFC').toLowerCase().includes(query);
+ const folders=snapshot.folders.filter(f=>matches(f.name) && (query || runtime.view==='folder' && f.parentId===runtime.folderId));
+ const lists=state.lists.filter(l=>matches(l.name) && (query || runtime.view==='all' || runtime.view==='unfiled' && !snapshot.placements[librarySetId(l)] || runtime.view==='folder' && (snapshot.placements[librarySetId(l)] || null)===runtime.folderId));
+ const collator=new Intl.Collator('en',{numeric:true,sensitivity:'base'}),compare=(a,b)=>collator.compare(a.name,b.name) || (a.id<b.id?-1:a.id>b.id?1:0);
+ return {folders:folders.sort(compare),lists:lists.sort(compare)};
+}
+function libraryNode(tag,text,className){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;}
+function libraryButton(text,action,disabled=false){const button=libraryNode('button',text,'ghost small');button.type='button';button.onclick=action;button.disabled=disabled;return button;}
+function navigateLibrary(folderId=null,view='folder'){
+ libraryRuntime.folderId=folderId;libraryRuntime.view=view;libraryRuntime.query='';libraryRuntime.checkedLocalIds.clear();$('library-search').value='';renderLibrary();
+}
+function renderLibrary(){
+ const region=$('library-browser');if(!region)return;region.hidden=!libraryEnabled();if(region.hidden)return;
+ const runtime=libraryRuntime,snapshot=state.library.snapshot;
+ const mutable=!runtime.busy && (libraryStandalone() || runtime.ready && state.library.authority==='server');
+ $('library-new-folder').disabled=!mutable;$('library-move-selected').disabled=!mutable || !runtime.checkedLocalIds.size;
+ $('library-move-selected').textContent='Move selected'+(runtime.checkedLocalIds.size?' ('+runtime.checkedLocalIds.size+')':'');
+ $('library-reload').hidden=libraryStandalone();$('library-reload').disabled=!!runtime.busy;
+ $('library-retry').hidden=!runtime.proposal;$('library-retry').disabled=!!runtime.busy;$('library-dismiss').hidden=!runtime.proposal;
+ $('library-save-restored').hidden=state.library.authority!=='restored' || libraryStandalone();$('library-save-restored').disabled=!!runtime.busy;
+ $('library-use-server').hidden=state.library.authority!=='restored' || libraryStandalone();
+ const nav=$('library-navigation');nav.replaceChildren();
+ for(const [label,view] of [['My sets','folder'],['All sets','all'],['Unfiled','unfiled']]){const button=libraryButton(label,()=>navigateLibrary(null,view));button.setAttribute('aria-current',runtime.view===view && runtime.folderId===null?'page':'false');nav.append(button);}
+ const crumbs=$('library-breadcrumbs');crumbs.replaceChildren();crumbs.append(libraryButton('My sets',()=>navigateLibrary()));
+ if(runtime.view==='folder' && runtime.folderId){
+  try{for(const folder of Library.path(snapshot,runtime.folderId)){crumbs.append(libraryNode('span','›'));crumbs.append(libraryButton(folder.name,()=>navigateLibrary(folder.id)));}}
+  catch{runtime.folderId=null;}
+ }else if(runtime.view!=='folder')crumbs.append(libraryNode('span','› '+(runtime.view==='all'?'All sets':'Unfiled')));
+ const host=$('library-items');host.replaceChildren();const rows=libraryViewRows();
+ for(const folder of rows.folders){
+  const row=libraryNode('li',undefined,'library-row'),name=libraryButton(folder.name,()=>{navigateLibrary(folder.id);$('library-search').focus();});name.className='library-item-name ghost';row.append(name);
+  const summary=libraryNode('details',undefined,'library-actions'),label=libraryNode('summary','Actions');summary.append(label);
+  summary.append(libraryButton('Rename',()=>openLibraryFolder(folder.id),!mutable),libraryButton('Move',()=>openLibraryMove({type:'folder',id:folder.id}),!mutable),libraryButton('Delete',async()=>{if(confirm('Delete empty folder “'+folder.name+'”? Sets are never deleted by this action.') && await saveTeacherLibrary({type:'deleteFolder',id:folder.id}))$('library-search').focus();},!mutable));
+  if(runtime.query)row.append(libraryNode('span',Library.path(snapshot,folder.id).map(f=>f.name).join(' › '),'hint library-path'));
+  row.append(summary);host.append(row);
+ }
+ for(const list of rows.lists){
+  const row=libraryNode('li',undefined,'library-row'),checkbox=libraryNode('input');checkbox.type='checkbox';checkbox.checked=runtime.checkedLocalIds.has(list.id);checkbox.setAttribute('aria-label','Select set '+libraryLabel(list));checkbox.onchange=()=>{checkbox.checked?runtime.checkedLocalIds.add(list.id):runtime.checkedLocalIds.delete(list.id);renderLibrary();};
+  const button=libraryButton(list.name,async()=>{if(await selectLibrarySet(list.id)){runtime.folderId=snapshot.placements[librarySetId(list)] || null;runtime.view='folder';runtime.query='';$('library-search').value='';renderLibrary();}});button.className='library-item-name ghost';
+  row.append(checkbox,button);if(runtime.query || runtime.view==='all')row.append(libraryNode('span',libraryLabel(list),'hint library-path'));if(list.id===listId)row.append(libraryNode('span','Open set','hint'));
+  row.append(libraryButton('Move',()=>openLibraryMove({type:'sets',localIds:[list.id]}),!mutable));host.append(row);
+ }
+ if(!rows.folders.length && !rows.lists.length)host.append(libraryNode('li',runtime.query?'No sets or folders match your search.':state.lists.length || snapshot.folders.length?'This folder is empty. Create a set, import one, or move sets here.':'Create a set or import your first lesson.','hint library-empty'));
+ const pending=$('library-pending');pending.replaceChildren();
+ for(const intent of state.library.pendingPlacements){const list=state.lists.find(l=>l.id===intent.localId);if(!list)continue;const row=libraryNode('div',undefined,'library-pending-row');row.append(libraryNode('span',list.name+': folder placement needs retry.'));
+  row.append(libraryButton('Retry',()=>void finishCreatedSet(list,intent.folderId),!!runtime.busy),libraryButton('Choose folder',()=>openLibraryMove({type:'sets',localIds:[list.id]}),!mutable));pending.append(row);}
+ $('library-status').textContent=runtime.busy?'Saving or loading folders…':runtime.message || (libraryStandalone()?'Folders are saved on this device.':!runtime.ready?'Loading saved folders…':'Folders are private to your teacher account.');
+}
+function openLibraryFolder(id=null,parentId=libraryDestination(),fromMove=false){
+ const folder=id && state.library.snapshot.folders.find(f=>f.id===id);libraryRuntime.folderDraft={id,parentId,fromMove};libraryRuntime.opener=document.activeElement;
+ $('library-folder-title').textContent=id?'Rename folder':'New folder';$('library-folder-name').value=folder?.name || '';$('library-folder-error').textContent='';$('library-folder-dialog').showModal();$('library-folder-name').focus();
+}
+function openLibraryMove(target){
+ libraryRuntime.moveTarget=target;libraryRuntime.opener=document.activeElement;const select=$('library-move-destination');select.replaceChildren();
+ const root=libraryNode('option','My sets');root.value='';select.append(root);
+ for(const folder of state.library.snapshot.folders){const option=libraryNode('option',Library.path(state.library.snapshot,folder.id).map(f=>f.name).join(' › '));option.value=folder.id;option.disabled=target.type==='folder' && Library.path(state.library.snapshot,folder.id).some(f=>f.id===target.id);select.append(option);}
+ select.value=libraryDestination() || '';if(select.selectedOptions?.[0]?.disabled)select.value='';$('library-move-error').textContent='';$('library-move-title').textContent=target.type==='folder'?'Move folder':'Move selected sets';$('library-move-dialog').showModal();select.focus();
+}
 
 const MAX_IMPORT = 64 * 1024 * 1024;
 let storageIssue = '';
@@ -8376,15 +8502,7 @@ function initTeacher() {
  };
  $('workspace-save-retry').onclick=flushWorkspaceWords;
  $('workspace-refresh-link').onclick=()=>showTeacherTools('workspace');
- $('workspace-back').onclick=async()=>{
-  if(!canLeaveSpellingAudio())return;
-  if(workspaceEdit?.pending && !await flushWorkspaceWords())return;
-  if(typeof canLeaveVocabularyEditor==='function' && !canLeaveVocabularyEditor())return;
-  if(typeof closeVocabularyEditor==='function')await closeVocabularyEditor(true);
-  clearTimeout(workspaceSaveTimer);
-  workspaceEdit=null;
-  renderSetup();show('setup-screen');$('teacher-open-publishing').focus();
- };
+ $('workspace-back').onclick=async()=>{if(!await leaveTeacherSetWorkspace())return;renderSetup();show('setup-screen');$('teacher-open-publishing').focus();};
  $('workspace-edit-vocabulary').onclick=teacherAction(async()=>{
   if(workspaceSavePending())return;
   $('workspace-vocabulary').open=true;
@@ -8821,6 +8939,14 @@ function packQRCode(value, name) {
   if(qr.isDark(row,column))context.fillRect(left+column*moduleSize,top+row*moduleSize,moduleSize,moduleSize);
  }
  return canvas.toDataURL('image/png');
+}
+
+async function leaveTeacherSetWorkspace(){
+ if(!canLeaveSpellingAudio())return false;
+ if(workspaceEdit?.pending && !await flushWorkspaceWords())return false;
+ if(typeof canLeaveVocabularyEditor==='function' && !canLeaveVocabularyEditor())return false;
+ if(typeof closeVocabularyEditor==='function')await closeVocabularyEditor(true);
+ clearTimeout(workspaceSaveTimer);workspaceEdit=null;return true;
 }
 
 const archiveImports=new Map();
@@ -9606,7 +9732,7 @@ function end(){clearTimeout(timer);finish(true);}
 function textDiff(d){return'<div>'+d.x.map(x=>'<span class="'+x.k+'">'+esc(x.c)+'</span>').join('')+'</div><div>'+d.y.map(x=>'<span class="'+x.k+'">'+esc(x.c)+'</span>').join('')+'</div>';}
 function renderSetup(){
  const sel=$('list-select');sel.innerHTML='';
- if(!state.lists.length){sel.add(new Option('No saved lists',''));listId='';}else{state.lists.forEach(l=>sel.add(new Option(l.name,l.id)));if(!state.lists.some(l=>l.id===listId))listId=state.lists[0].id;sel.value=listId;}
+ if(!state.lists.length){sel.add(new Option('No saved lists',''));listId='';}else{if(typeof libraryEnabled==='function' && libraryEnabled())sel.add(new Option('Choose a set',''));state.lists.forEach(l=>sel.add(new Option(typeof libraryEnabled==='function' && libraryEnabled()?libraryLabel(l):l.name,l.id)));if(!state.lists.some(l=>l.id===listId))listId=typeof libraryEnabled==='function' && libraryEnabled()?'':state.lists[0].id;sel.value=listId;}
  const l=selectedList();$('setup-intro').textContent=state.lists.length?(entryPage==='teacher'?'Choose a set, check its words and vocabulary, then share it with students.':'Choose a word list and select the words you want to practice.'):'Create a list to get started. Give it a name and add one word or phrase per line.';$('list-actions-help').hidden=!!l;
  ['edit-list','delete-list','reset-progress','shuffle-words','select-all','select-none','select-next-group'].forEach(id=>$(id).disabled=!l);
  $('shuffle-words').disabled=!l||l.words.length<2||!!l.remoteConflict;
@@ -9615,6 +9741,7 @@ function renderSetup(){
  if(l){const chosen=new Set(selectedWords());l.words.forEach(w=>{const label=document.createElement('label');label.className='chip';const cb=document.createElement('input');cb.type='checkbox';cb.checked=chosen.has(w);cb.setAttribute('aria-label','Include '+w);cb.onchange=()=>{const a=selectedWords();state.settings.selected[l.id]=l.words.filter(x=>x===w?cb.checked:a.includes(x));save();countSelected();};const span=document.createElement('span');span.textContent=w;label.append(cb,span);host.append(label);});}
  else host.innerHTML='<span class="hint">Create or import a list to begin.</span>';
  countSelected();loadSettings();queueVocabulary();
+ if(typeof renderLibrary==='function')renderLibrary();
 }
 function countSelected(){
  const l=selectedList(),selection=selectedWords(),n=selection.length;
@@ -9736,7 +9863,7 @@ $('theme-select').onchange=event=>themePreference.set(event.target.value);
 renderTheme();
 
 function settingsChanged(){state.settings.roundSize=clamp($('round-size').value,1,20,7);state.settings.retypeOnMiss=$('retype-toggle').checked;state.settings.autoAdvanceMs=clamp($('auto-advance').value,0,5000,600);state.settings.feedbackMs=clamp($('feedback-delay').value,300,10000,1800);state.settings.voiceURI=$('voice-select').value;state.settings.rate=Math.max(.5,Math.min(1.2,Number($('speech-rate').value)||.85));state.settings.allowVariants=$('allow-variants').checked;save();}
-$('list-select').onchange=()=>{listId=$('list-select').value;renderSetup();status('');};
+$('list-select').onchange=async()=>{if(typeof libraryEnabled==='function' && libraryEnabled())await selectLibrarySet($('list-select').value);else{listId=$('list-select').value;renderSetup();status('');}};
 let listDraft=null,importRequest=0;
 function draftWords(){return wordsUnique($('create-list-words').value.split(/\r?\n/));}
 function draftDefinitions(ws){const defs=dictionary();ws.forEach(w=>{if(listDraft.defs[w])defs[w]=listDraft.defs[w];});return defs;}

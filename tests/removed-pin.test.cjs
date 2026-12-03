@@ -21,7 +21,7 @@ function openApp({entry = 'offline', settings = {}, version = 2, recording, hist
  const storage = new Map([[key, JSON.stringify(original)]]), elements = new Map(), clips = [];
  const node = () => ({hidden:true, disabled:false, textContent:'', children:[],
   set innerHTML(value){this.children=[];}, add(child){this.children.push(child);},
-  append(...children){this.children.push(...children);}, setAttribute(){}, removeAttribute(){},
+  append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;}, setAttribute(){}, removeAttribute(){},
   querySelector(){return node();}, focus(){}, addEventListener(){}, showModal(){this.open=true;},
  });
  const get = id => {if (!elements.has(id)) elements.set(id, node()); return elements.get(id);};

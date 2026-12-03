@@ -1478,15 +1478,7 @@ function initTeacher() {
  };
  $('workspace-save-retry').onclick=flushWorkspaceWords;
  $('workspace-refresh-link').onclick=()=>showTeacherTools('workspace');
- $('workspace-back').onclick=async()=>{
-  if(!canLeaveSpellingAudio())return;
-  if(workspaceEdit?.pending && !await flushWorkspaceWords())return;
-  if(typeof canLeaveVocabularyEditor==='function' && !canLeaveVocabularyEditor())return;
-  if(typeof closeVocabularyEditor==='function')await closeVocabularyEditor(true);
-  clearTimeout(workspaceSaveTimer);
-  workspaceEdit=null;
-  renderSetup();show('setup-screen');$('teacher-open-publishing').focus();
- };
+ $('workspace-back').onclick=async()=>{if(!await leaveTeacherSetWorkspace())return;renderSetup();show('setup-screen');$('teacher-open-publishing').focus();};
  $('workspace-edit-vocabulary').onclick=teacherAction(async()=>{
   if(workspaceSavePending())return;
   $('workspace-vocabulary').open=true;
@@ -1923,4 +1915,12 @@ function packQRCode(value, name) {
   if(qr.isDark(row,column))context.fillRect(left+column*moduleSize,top+row*moduleSize,moduleSize,moduleSize);
  }
  return canvas.toDataURL('image/png');
+}
+
+async function leaveTeacherSetWorkspace(){
+ if(!canLeaveSpellingAudio())return false;
+ if(workspaceEdit?.pending && !await flushWorkspaceWords())return false;
+ if(typeof canLeaveVocabularyEditor==='function' && !canLeaveVocabularyEditor())return false;
+ if(typeof closeVocabularyEditor==='function')await closeVocabularyEditor(true);
+ clearTimeout(workspaceSaveTimer);workspaceEdit=null;return true;
 }
